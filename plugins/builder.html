@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+    <script src="/Osint-ToolKit-demo/demo/config.js"></script>
+    <script src="/Osint-ToolKit-demo/demo/demo.js"></script>
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/demo/demo.css">
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plugin builder - OSINT Toolkit</title>
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico" sizes="any">
+    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png">
+    <!-- Fonts and icons are served from here (static/vendor), not a CDN: nothing outside is contacted -->
+    <link href="/Osint-ToolKit-demo/static/vendor/fonts/jetbrains-mono.css" rel="stylesheet">
+    <link href="/Osint-ToolKit-demo/static/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/tailwind.css">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/style.css">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/services/username.css">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/notes.css">
+    
+</head>
+
+<body
+    class="bg-black text-white font-mono min-h-screen flex flex-col bg-[linear-gradient(rgba(0,0,0,.9),rgba(0,0,0,.9)),repeating-linear-gradient(0deg,transparent,transparent 39px,rgba(71,85,105,.1) 40px),repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(71,85,105,.1) 40px)]">
+    <div class="page-pattern" aria-hidden="true"></div>
+
+    <!-- Header -->
+    <header class="bg-gray-950 border-b border-gray-800 sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto">
+            <nav class="px-6 py-3">
+                <div class="flex items-center justify-between gap-4">
+                    <div class="flex items-center gap-5 min-w-0 flex-1">
+                        <a href="/Osint-ToolKit-demo/dashboard" class="flex items-center space-x-3 shrink-0">
+                            <i class="fas fa-shield-alt text-2xl text-purple-400"></i>
+                            <span class="text-xl font-semibold text-white hidden md:inline">OSINT Toolkit</span>
+                        </a>
+                        <!-- Universal lookup: paste any identifier -->
+                        <form id="globalLookupForm" action="/Osint-ToolKit-demo/lookup" method="get" class="relative flex-1" role="search">
+                            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm"></i>
+                            <input id="globalLookupInput" name="q" type="search" autocomplete="off" aria-label="Look up an identifier"
+                                placeholder="Look up an email, phone, @user, domain, IP…  ( / )"
+                                class="w-full bg-gray-900 border border-gray-700 rounded-lg py-2 pl-9 pr-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500">
+                            <div id="globalLookupMenu" class="hidden absolute left-0 top-full mt-2 w-full min-w-[min(22rem,calc(100vw-2rem))] menu text-sm z-50"></div>
+                        </form>
+                    </div>
+                    <div class="flex items-center gap-5 shrink-0">
+                        <!-- Modules: go to any module from any page (main.js) -->
+                        <div class="relative">
+                            <button id="modulesMenuButton" type="button" title="Modules" aria-label="Modules" aria-haspopup="true" aria-expanded="false"
+                                class="flex items-center gap-2 p-2 -m-2 hover:text-purple-400 transition-colors">
+                                <i class="fas fa-th-large text-lg" aria-hidden="true"></i>
+                            </button>
+                            <div id="modulesMenu"
+                                class="absolute right-0 mt-3 w-72 max-h-[70vh] overflow-y-auto custom-scrollbar menu hidden z-50 py-1 text-sm"></div>
+                        </div>
+
+                        <!-- Investigations Dropdown -->
+                        <div class="relative">
+                            <button id="investigationsDropdown" type="button" data-click="toggleInvestigationsDropdown"
+                                aria-haspopup="true"
+                                class="flex items-center space-x-2 hover:text-purple-400 transition-colors bg-gray-800/50 px-3 py-2 rounded-lg max-w-xs">
+                                <i class="fas fa-folder-open text-lg" aria-hidden="true"></i>
+                                <span id="currentInvestigationName" class="truncate">No investigation</span>
+                                <i class="fas fa-chevron-down text-sm transition-transform duration-200"
+                                    id="dropdownIcon"></i>
+                            </button>
+                            <script src="/Osint-ToolKit-demo/static/js/investigation_name.js"></script>
+
+                            <!-- Dropdown Menu -->
+                            <div id="investigationsDropdownMenu"
+                                class="absolute right-0 mt-2 w-80 menu hidden z-50">
+                                <div class="p-3 border-b border-gray-700">
+                                    <button data-click="openCreateInvestigationModal"
+                                        class="w-full flex items-center gap-2 text-left hover:bg-gray-800 px-3 py-2 rounded-md transition-colors text-purple-300 hover:text-white">
+                                        <i class="fas fa-plus"></i>
+                                        <span>New investigation</span>
+                                    </button>
+                                </div>
+
+                                <div class="max-h-72 overflow-y-auto custom-scrollbar" id="investigationsList">
+                                    <div class="p-3 text-center text-gray-500 text-sm">
+                                        <i class="fas fa-spinner fa-spin"></i>
+                                        <span class="ml-2">Loading investigations…</span>
+                                    </div>
+                                </div>
+                                <a href="/Osint-ToolKit-demo/investigations"
+                                    class="block border-t border-gray-700 px-4 py-2.5 text-sm text-gray-400 hover:text-white hover:bg-gray-800 rounded-b-lg">
+                                    <i class="fas fa-th-large mr-2"></i>Manage investigations
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Background lookups -->
+                        <div class="relative">
+                            <button id="jobsTrayButton" type="button" title="Background lookups" aria-label="Background lookups"
+                                class="relative flex items-center p-2 -m-2 hover:text-purple-400 transition-colors">
+                                <i class="fas fa-tasks text-lg" aria-hidden="true"></i>
+                                <span id="jobsTrayCount" class="history-count hidden">0</span>
+                            </button>
+                            <div id="jobsTrayMenu"
+                                class="absolute right-0 mt-3 w-96 menu hidden z-50">
+                                <div class="px-4 py-2.5 border-b border-gray-700 text-sm font-semibold flex justify-between">
+                                    <span>Background lookups</span>
+                                    <a href="/Osint-ToolKit-demo/lookup" class="text-purple-300 hover:text-white font-normal">New lookup</a>
+                                </div>
+                                <div id="jobsTrayList" class="max-h-96 overflow-y-auto custom-scrollbar text-sm">
+                                    <div class="p-4 text-center text-gray-500">No lookups yet</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Added quick notes button -->
+                        <button type="button" data-click="toggleNoteSidebar" title="Quick notes (Ctrl+K)" aria-label="Quick notes"
+                            class="flex items-center space-x-2 p-2 -m-2 hover:text-purple-400 transition-colors">
+                            <i class="fas fa-sticky-note text-lg" aria-hidden="true"></i>
+                            <span class="hidden lg:inline">Notes</span>
+                        </button>
+
+                        <!-- Plugins, settings, updates, log out (main.js) -->
+                        <button id="moreMenuButton" type="button" title="Plugins, settings, log out" aria-label="More" aria-haspopup="menu"
+                            class="flex items-center p-2 -m-2 hover:text-purple-400 transition-colors">
+                            <i class="fas fa-ellipsis-v text-lg w-4 text-center" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow">
+        <!-- Module pages without an investigation selected: results are shown but not kept (main.js) -->
+        <div id="notSavedBanner" class="hidden max-w-6xl mx-auto px-6 mt-4" role="status">
+            <div class="bg-yellow-900/30 border border-yellow-700/60 rounded-lg px-4 py-3 flex items-center justify-between gap-3 text-sm">
+                <span class="text-yellow-100"><i class="fas fa-exclamation-triangle mr-2" aria-hidden="true"></i>No investigation is selected, so what you look up here is shown but not saved.</span>
+                <button type="button" data-click="openCreateInvestigationModal" class="bg-yellow-700/60 hover:bg-yellow-600/60 px-3 py-1.5 rounded shrink-0">New investigation</button>
+            </div>
+        </div>
+        
+<div class="container mx-auto px-6 py-8 max-w-7xl">
+    <div class="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+            <h1 class="page-title" id="builderTitle">New plugin</h1>
+            <p class="page-lead max-w-3xl">Connect a site or service that has an API and search it from here, no code needed. <a href="/Osint-ToolKit-demo/plugins" class="text-purple-300 hover:text-white whitespace-nowrap">All plugins</a></p>
+        </div>
+    </div>
+
+    <div id="builderGrid" class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start">
+        <!-- Form -->
+        <div class="space-y-5 min-w-0">
+            <section class="card" id="importCard">
+                <h2 class="card-title"><span class="b-step">1</span>Paste an example <span class="text-xs font-normal text-gray-500">optional, but the quickest way</span></h2>
+                <p class="text-sm text-gray-400 mb-3">Services explain their API with example requests - usually a line starting with
+                    <code class="text-purple-300">curl</code>. Copy one from the service's API documentation and paste it here:
+                    the form below is filled in for you, and your API key is found and kept safe.</p>
+                <details class="text-xs text-gray-500 mb-3">
+                    <summary class="cursor-pointer hover:text-gray-300">Where do I find one?</summary>
+                    <ul class="list-disc pl-5 mt-2 space-y-1">
+                        <li>In the service's <strong>API documentation</strong> (search the web for "<em>service name</em> API"), look for an example with "curl".</li>
+                        <li>Or from your browser: open the site, press F12 → <strong>Network</strong>, do a search on the site, right-click the request → <strong>Copy → Copy as cURL</strong>.</li>
+                    </ul>
+                </details>
+                <textarea id="curlInput" rows="3" class="field field-sm font-mono" placeholder="curl 'https://api.example.com/v1/lookup?email=someone@example.com' -H 'Authorization: Bearer YOUR_KEY'"></textarea>
+                <div class="flex flex-wrap gap-3 mt-3">
+                    <input id="curlExample" class="field field-sm flex-1 min-w-[12rem]" autocomplete="off"
+                        placeholder="The example username or name in it (emails, phones, domains and IPs are found by themselves)">
+                    <button type="button" id="curlImport" class="btn-secondary">Fill in the form</button>
+                </div>
+                <div id="curlNotes" class="text-sm mt-3 space-y-1"></div>
+            </section>
+
+            <section class="card space-y-4">
+                <h2 class="card-title !mb-0"><span class="b-step">2</span>Name it</h2>
+                <label class="block"><span class="b-label">Name</span>
+                    <input id="fName" class="field field-sm" placeholder="e.g. Hunter.io" autocomplete="off"></label>
+                <label class="block"><span class="b-label">What does it find? <span class="text-gray-500">(optional, shown on its page)</span></span>
+                    <input id="fDescription" class="field field-sm" placeholder="e.g. Checks if an email exists and finds the emails of a company" autocomplete="off"></label>
+                <details class="text-sm">
+                    <summary class="cursor-pointer text-gray-400 hover:text-gray-200">More options <span class="text-xs text-gray-500">(icon, cost, folder name)</span></summary>
+                    <div class="grid sm:grid-cols-2 gap-3 mt-3">
+                        <label class="block"><span class="b-label">Website <span class="text-gray-500">(its icon is shown on the results)</span></span>
+                            <input id="fSite" class="field field-sm" placeholder="hunter.io" autocomplete="off"></label>
+                        <label class="block"><span class="b-label">Icon <a href="https://fontawesome.com/search?o=r&amp;m=free" target="_blank" rel="noopener" class="text-purple-300">(pick a free one here)</a></span>
+                            <span class="flex items-center gap-2"><i class="fas fa-puzzle-piece w-5 text-purple-300 shrink-0 text-[17px] text-center" id="fIconPreview" aria-hidden="true"></i>
+                            <input id="fIcon" class="field field-sm" placeholder="puzzle-piece" autocomplete="off"></span></label>
+                        <label class="block"><span class="b-label">Does a search cost money?</span>
+                            <span class="flex gap-2 items-center"><select id="fCost" class="field field-sm !w-28"><option value="free">Free</option><option value="paid">Paid</option></select>
+                            <input id="fCostNote" class="field field-sm" placeholder="e.g. 1 credit per search" autocomplete="off"></span></label>
+                        <label class="block"><span class="b-label">Folder name <span class="text-gray-500">(made from the name)</span></span>
+                            <input id="fId" class="field field-sm font-mono" placeholder="hunter_io" autocomplete="off"></label>
+                    </div>
+                </details>
+            </section>
+
+            <section class="card space-y-4" id="lookupCard">
+                <h2 class="card-title !mb-0"><span class="b-step">3</span>What do you search with?</h2>
+                <div id="lookupTabs" class="flex flex-wrap gap-2"></div>
+                <div id="lookupNameRow" class="hidden flex gap-2 items-end">
+                    <label class="block flex-1"><span class="b-label">Name of this search</span>
+                        <input id="fLookupName" class="field field-sm" placeholder="e.g. Email check" autocomplete="off"></label>
+                    <button type="button" id="removeLookup" class="btn-secondary !py-2 hover:!bg-red-900/60" title="Remove this search"><i class="fas fa-trash"></i></button>
+                </div>
+                <div>
+                    <p class="text-sm text-gray-400 mb-2">Pick what you type in to search - an email, a username, a domain...</p>
+                    <div id="fAccepts" class="flex flex-wrap gap-2">
+                        
+                        <button type="button" data-accept="email" class="b-chip">Email</button>
+                        
+                        <button type="button" data-accept="phone" class="b-chip">Phone</button>
+                        
+                        <button type="button" data-accept="username" class="b-chip">Username</button>
+                        
+                        <button type="button" data-accept="domain" class="b-chip">Domain</button>
+                        
+                        <button type="button" data-accept="ip" class="b-chip">IP address</button>
+                        
+                        <button type="button" data-accept="url" class="b-chip">URL</button>
+                        
+                        <button type="button" data-accept="telegram_id" class="b-chip">Telegram ID</button>
+                        
+                        <button type="button" data-accept="telegram_username" class="b-chip">Telegram @username</button>
+                        
+                        <button type="button" data-accept="vk" class="b-chip">VK profile</button>
+                        
+                        <button type="button" data-accept="gaia_id" class="b-chip">Google Gaia ID</button>
+                        
+                        <button type="button" data-accept="bssid" class="b-chip">Wi-Fi BSSID</button>
+                        
+                        <button type="button" data-accept="crypto_btc" class="b-chip">Bitcoin address</button>
+                        
+                        <button type="button" data-accept="crypto_eth" class="b-chip">Ethereum address</button>
+                        
+                        <button type="button" data-accept="name" class="b-chip">Name</button>
+                        
+                        <button type="button" data-accept="payment_link" class="b-chip">Payment link</button>
+                        
+                        <button type="button" data-accept="site_id" class="b-chip">Site owner ID</button>
+                        
+                        <button type="button" data-accept="text" class="b-chip">Free text</button>
+                        
+                    </div>
+                </div>
+                <div class="rounded-lg bg-gray-900/60 border border-gray-800 px-3 py-2.5 flex items-start gap-3 text-sm">
+                    <i class="fas fa-layer-group text-purple-300 mt-0.5"></i>
+                    <div class="flex-1 text-gray-400">Does the service do more than one thing? (e.g. Hunter can <em>check an email</em> and
+                        <em>list a company's emails</em>.) Add each as its own search - they share the API key, and run together when
+                        they take the same kind of input.</div>
+                    <button type="button" id="addLookup" class="btn-secondary !py-1.5 !px-3 text-xs shrink-0"><i class="fas fa-plus mr-1"></i>Add a search</button>
+                </div>
+            </section>
+
+            <section class="card space-y-4">
+                <h2 class="card-title !mb-0"><span class="b-step">4</span>Where to send the search</h2>
+                <div>
+                    <span class="b-label">Address <span class="text-gray-500">(from the API documentation)</span></span>
+                    <div class="flex gap-2">
+                        <select id="fMethod" class="field field-sm !w-24 font-mono" title="GET for most APIs; POST if the documentation says so"><option>GET</option><option>POST</option></select>
+                        <input id="fUrl" data-template class="field field-sm font-mono flex-1" placeholder="https://api.example.com/v1/users/{value}" autocomplete="off">
+                    </div>
+                </div>
+                <div class="rounded-lg bg-gray-900/60 border border-gray-800 px-3 py-2.5 text-xs text-gray-400 space-y-2">
+                    <p>Put <strong class="text-gray-200">what you search for</strong> where it goes in the address or in a setting below.
+                        Click a field, then a button:</p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" data-insert="{value}" class="b-token">+ what you search for</button>
+                        <button type="button" data-insert="{value|lower}" class="b-token" title="The same, in lowercase">+ in lowercase</button>
+                        <button type="button" data-insert="{key:API_KEY}" class="b-token" id="insertKey">+ your API key</button>
+                    </div>
+                    <p class="text-gray-500">In the fields they show as <code class="text-purple-300">{value}</code> and
+                        <code class="text-purple-300">{key:API_KEY}</code> - the real search and key are put there each time.</p>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between"><span class="b-label">Settings sent with it <span class="text-gray-500">(the part after ? in the address)</span></span>
+                        <button type="button" class="b-add" data-add-row="query"><i class="fas fa-plus mr-1"></i>Add</button></div>
+                    <div id="fQuery" class="space-y-2"></div>
+                </div>
+                <div class="rounded-lg border border-gray-800 p-3 space-y-3">
+                    <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" id="fNeedsKey" class="pick-box">
+                        The service needs an API key <span class="text-gray-500 font-mono text-xs" id="fKeyName"></span></label>
+                    <div id="fKeyBox" class="hidden space-y-2">
+                        <div class="grid sm:grid-cols-[minmax(0,1fr)_auto] gap-3 items-center">
+                            <input id="fKeyValue" type="password" class="field field-sm font-mono" placeholder="Paste your API key"
+                                autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other">
+                            <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer" title="Searches also work without a key (e.g. with a lower limit)">
+                                <input type="checkbox" id="fKeyOptional" class="pick-box">Works without one too</label>
+                        </div>
+                        <p class="text-xs text-gray-500"><i class="fas fa-lock mr-1"></i>Kept in Settings, never inside the plugin - you can share the plugin safely.
+                            Use "+ your API key" above to put it where the documentation says (often a setting called <code>api_key</code>, or a header).</p>
+                    </div>
+                </div>
+                <details class="text-sm" id="advancedRequest">
+                    <summary class="cursor-pointer text-gray-400 hover:text-gray-200">Advanced <span class="text-xs text-gray-500">(headers, request body, "not found" answers)</span></summary>
+                    <div class="space-y-4 mt-3">
+                        <div>
+                            <div class="flex items-center justify-between"><span class="b-label">Headers</span>
+                                <button type="button" class="b-add" data-add-row="headers"><i class="fas fa-plus mr-1"></i>Add</button></div>
+                            <div id="fHeaders" class="space-y-2"></div>
+                        </div>
+                        <label id="fBodyBox" class="block hidden"><span class="b-label">Body (JSON, for POST)</span>
+                            <textarea id="fBody" data-template rows="3" class="field field-sm font-mono" placeholder='{"query": "{value}"}'></textarea></label>
+                        <label class="block"><span class="b-label">Answers that mean "nothing found" <span class="text-gray-500">(HTTP codes)</span></span>
+                            <input id="fEmpty" class="field field-sm font-mono !w-40" value="404" autocomplete="off"></label>
+                    </div>
+                </details>
+            </section>
+
+            <section class="card space-y-4">
+                <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <h2 class="card-title !mb-0"><span class="b-step">6</span>What to show</h2>
+                    <button type="button" id="redetect" class="btn-secondary !py-1 !px-3 text-xs" disabled title="Test it first"><i class="fas fa-magic mr-1"></i>Detect from the answer</button>
+                </div>
+                <label class="flex items-start gap-3 rounded-lg border border-purple-500/30 bg-purple-500/5 p-3 cursor-pointer">
+                    <input type="checkbox" id="fAuto" checked class="mt-1 pick-box">
+                    <span class="text-sm"><span class="text-white font-medium">Let the toolkit work it out <span class="text-xs font-normal text-purple-300">recommended</span></span>
+                        <span class="block text-gray-400 mt-0.5">Every answer is read as it comes in and turned into result cards - names, pictures, links and
+                            details - even when the service answers in different ways. You can still change anything below.</span></span>
+                </label>
+                <details id="mappingBox" class="text-sm">
+                    <summary class="cursor-pointer text-gray-400 hover:text-gray-200">Choose what's shown yourself</summary>
+                    <div class="space-y-4 mt-3">
+                        <p class="text-gray-400"><i class="fas fa-hand-pointer text-purple-300 mr-1"></i>Easiest: test it, then <strong class="text-gray-200">click a value
+                            in the answer</strong> on the right and pick where it goes. Or type the name of the value, e.g. <code>name</code>,
+                            <code>owner.login</code>, or text like <code>{first_name} {last_name}</code>.</p>
+                        <label class="block"><span class="b-label">Where the results are <span class="text-gray-500">(one card each)</span></span>
+                            <select id="fItems" class="field field-sm font-mono"><option value="">The whole answer is one result</option></select></label>
+                        <div class="grid sm:grid-cols-2 gap-3">
+                            <label class="block"><span class="b-label">Title</span><input id="fTitle" data-path class="field field-sm font-mono" list="pathList" autocomplete="off"></label>
+                            <label class="block"><span class="b-label">Second line</span><input id="fSubtitle" data-path class="field field-sm font-mono" list="pathList" autocomplete="off"></label>
+                            <label class="block"><span class="b-label">Link to open</span><input id="fLink" data-path class="field field-sm font-mono" list="pathList" autocomplete="off"></label>
+                            <label class="block"><span class="b-label">Picture</span><input id="fImage" data-path class="field field-sm font-mono" list="pathList" autocomplete="off"></label>
+                        </div>
+                        <div>
+                            <div class="flex items-center justify-between"><span class="b-label">Details on each card</span>
+                                <button type="button" class="b-add" data-add-row="fields"><i class="fas fa-plus mr-1"></i>Add</button></div>
+                            <div id="fFields" class="space-y-2"></div>
+                        </div>
+                        <div>
+                            <div class="flex items-center justify-between"><span class="b-label">Things to search further <span class="text-gray-500">(emails, usernames... become clickable)</span></span>
+                                <button type="button" class="b-add" data-add-row="entities"><i class="fas fa-plus mr-1"></i>Add</button></div>
+                            <div id="fEntities" class="space-y-2"></div>
+                        </div>
+                    </div>
+                </details>
+                <datalist id="pathList"></datalist>
+            </section>
+
+            <section class="card space-y-3">
+                <h2 class="card-title !mb-0"><span class="b-step">7</span>Save</h2>
+                <p id="yamlError" class="hidden text-sm text-amber-300"></p>
+                <div class="flex flex-wrap items-center justify-end gap-3">
+                    <span id="saveNote" class="text-sm text-gray-400 mr-auto"></span>
+                    <a href="/Osint-ToolKit-demo/plugins" class="btn-secondary">Cancel</a>
+                    <button type="button" id="saveBtn" class="btn-primary !py-2">Save plugin</button>
+                </div>
+                <details class="text-sm">
+                    <summary class="cursor-pointer text-gray-400 hover:text-gray-200">The plugin file <span class="text-xs text-gray-500">(for advanced users)</span></summary>
+                    <div class="space-y-2 mt-3">
+                        <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer"><input type="checkbox" id="yamlEdit" class="pick-box">Edit the file directly</label>
+                        <p id="yamlNote" class="hidden text-sm text-amber-300/90">Saving uses the file below; the form above is ignored. Untick to go back to the form (your edits here are dropped).</p>
+                        <textarea id="yamlText" rows="14" readonly spellcheck="false" class="field field-sm font-mono text-xs !leading-5"></textarea>
+                    </div>
+                </details>
+            </section>
+        </div>
+
+        <!-- Test -->
+        <div class="lg:sticky lg:top-24 space-y-4 min-w-0">
+            <section class="card">
+                <h2 class="card-title"><span class="b-step">5</span>Test it</h2>
+                <p class="text-sm text-gray-400 mb-3">Search for something that exists, to see what the service answers.</p>
+                <div class="flex gap-2">
+                    <select id="tryType" class="field field-sm !w-auto"></select>
+                    <input id="tryValue" class="field field-sm flex-1" placeholder="e.g. a real email or username" autocomplete="off">
+                    <button type="button" id="tryBtn" class="btn-primary !py-2 !px-4">Test</button>
+                </div>
+                <p class="text-xs text-gray-500 mt-2">This really asks the service (paid services use a credit). Nothing is saved.</p>
+                <div id="tryStatus" class="text-sm mt-3"></div>
+            </section>
+            <section id="previewCard" class="card hidden">
+                <h2 class="card-title"><i class="fas fa-eye"></i>How results will look <span id="previewCount" class="text-xs font-normal text-gray-500"></span></h2>
+                <div id="previewError" class="hidden text-sm text-red-300 mb-3"></div>
+                <div id="previewCards" class="max-h-[34rem] overflow-y-auto pr-1"></div>
+            </section>
+            <section id="rawCard" class="card hidden">
+                <h2 class="card-title"><i class="fas fa-reply"></i>What the service answered</h2>
+                <p class="text-xs text-gray-500 -mt-2 mb-3">Click any value to show it on the result cards.</p>
+                <div id="rawTree" class="b-tree max-h-[30rem] overflow-auto text-xs font-mono"></div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<div id="pathMenu" class="hidden fixed z-50 w-64 menu py-1 text-sm"></div>
+
+    </main>
+
+    <!-- Notes sidebar (static/js/notes.js) -->
+    <div id="noteSidebarBackdrop"
+         class="fixed inset-0 bg-black/50 hidden z-40 transition duration-300 opacity-0"
+         data-click="closeNoteSidebar">
+    </div>
+
+    <div id="noteSidebar"
+        class="fixed top-0 right-0 h-full w-full md:w-[560px] bg-gray-900 border-l border-gray-800 shadow-lg shadow-black/40 z-50 transform translate-x-full transition-transform duration-300">
+        <div class="h-full flex flex-col">
+            <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-gray-800">
+                <div class="flex items-center gap-3 min-w-0">
+                    <i class="fas fa-sticky-note text-purple-400 text-lg"></i>
+                    <h2 class="text-lg font-bold">Notes</h2>
+                    <span id="noteSaveStatus" class="text-xs text-gray-500 truncate"></span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-click="newSidebarNote" title="New note" aria-label="New note"
+                        class="p-2 rounded text-gray-400 hover:text-white hover:bg-white/5"><i class="fas fa-plus"></i></button>
+                    <a id="noteFullPageLink" href="#" title="Open all notes" aria-label="Open all notes"
+                        class="p-2 rounded text-gray-400 hover:text-white hover:bg-white/5"><i class="fas fa-up-right-from-square"></i></a>
+                    <button type="button" data-click="closeNoteSidebar" title="Close (Esc)" aria-label="Close notes"
+                        class="p-2 rounded text-gray-400 hover:text-white hover:bg-white/5"><i class="fas fa-times"></i></button>
+                </div>
+            </div>
+
+            <div id="noteEditorHost" class="note-editor flex-1 min-h-0"></div>
+
+            <div class="border-t border-gray-800 bg-gray-900/50 px-3 pt-2 pb-3">
+                <div class="flex items-center justify-between mb-2 text-xs text-gray-500">
+                    <span><i class="fas fa-bookmark mr-1.5"></i>Notes in this investigation</span>
+                    <span title="[[ links a note, result or identifier, ![[ attaches a snapshot, Ctrl+B / Ctrl+I bold and italic">[[ link · ![[ attach</span>
+                </div>
+                <div id="savedNotesList" class="space-y-1 max-h-40 overflow-auto custom-scrollbar">
+                    <div class="text-xs text-gray-500 text-center py-2">No notes yet</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create investigation Modal -->
+    <div id="createInvestigationModal"
+        class="modal fixed inset-0 bg-black/70 hidden items-center justify-center z-50"
+        data-click="closeCreateInvestigationModal" data-backdrop>
+        <div class="modal-panel bg-gray-900 border border-gray-700 rounded-lg p-6 max-w-md w-full mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">New investigation</h2>
+                <button type="button" data-click="closeCreateInvestigationModal" aria-label="Close"
+                    class="text-gray-400 hover:text-white transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form id="createInvestigationForm" class="space-y-4">
+                <div>
+                    <label for="investigationName" class="block text-sm font-medium text-gray-400 mb-2">Investigation name</label>
+                    <input type="text" id="investigationName" required maxlength="120"
+                        class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:border-purple-500"
+                        placeholder="Enter investigation name">
+                </div>
+                <div>
+                    <label for="investigationDescription" class="block text-sm font-medium text-gray-400 mb-2">Description</label>
+                    <textarea id="investigationDescription"
+                        class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:border-purple-500 h-24"
+                        placeholder="Describe your investigation purpose"></textarea>
+                </div>
+                <div>
+                    <label for="investigationPicture" class="block text-sm font-medium text-gray-400 mb-2">Picture (Optional)</label>
+                    <input type="file" id="investigationPicture" accept="image/*"
+                        class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:border-purple-500">
+                </div>
+                <div class="flex justify-end space-x-3 mt-6">
+                    <button type="button" data-click="closeCreateInvestigationModal"
+                        class="px-4 py-2 bg-gray-700 text-white rounded hover:bg-gray-600 transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                        class="px-4 py-2 bg-purple-500 text-white rounded hover:bg-purple-600 transition-colors">
+                        Create investigation
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Update Modal -->
+    <div id="updateModal"
+        class="modal fixed inset-0 bg-black/70 hidden items-center justify-center z-50"
+        data-click="closeUpdateModal" data-backdrop>
+        <div class="modal-panel bg-gray-900 border border-gray-700 rounded-lg p-6 max-w-md w-full mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">Update available</h2>
+                <button type="button" data-click="closeUpdateModal" aria-label="Close" class="text-gray-400 hover:text-white transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="space-y-4">
+                <div class="flex items-center space-x-4">
+                    <img id="updateAuthorAvatar" class="w-12 h-12 rounded-full" src="/Osint-ToolKit-demo/static/avatar_placeholder.png" alt="Author avatar">
+                    <div>
+                        <h3 id="updateAuthorName" class="font-semibold"></h3>
+                        <p id="updateDate" class="text-sm text-gray-400"></p>
+                    </div>
+                </div>
+                <div class="border-t border-gray-700 pt-4">
+                    <div class="flex items-start gap-1">
+                        <p id="updateMessage" class="text-gray-300"></p>
+                        <div id="descriptionContainer" class="hidden">
+                            <button id="toggleDescription" class="text-sm text-gray-500 hover:text-gray-400">
+                                <i class="fas fa-chevron-down transition-transform duration-200"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <p id="updateDescription" class="mt-2 text-gray-500 text-sm hidden"></p>
+                </div>
+                <div class="bg-gray-800 rounded-lg p-4 space-y-3">
+                    <div class="flex items-center justify-between text-sm">
+                        <span class="text-gray-400">Commit:</span>
+                        <a id="updateCommitUrl" href="#" target="_blank" class="text-blue-400 hover:text-blue-300">
+                            <span id="updateCommitHash"></span>
+                            <i class="fas fa-external-link-alt ml-2"></i>
+                        </a>
+                    </div>
+                    <div class="border-t border-gray-700 pt-3">
+                        <div class="flex items-center justify-between text-sm mb-2">
+                            <span class="text-gray-400">Changes:</span>
+                            <span id="updateTotalChanges" class="text-gray-300"></span>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="flex items-center text-sm">
+                                <span class="text-green-400 w-20">
+                                    <i class="fas fa-plus mr-2"></i>Added
+                                </span>
+                                <div class="flex-1 mx-2">
+                                    <div class="h-2 rounded-full bg-gray-700">
+                                        <div id="updateAdditionsBar"
+                                            class="h-2 rounded-full bg-green-400 transition duration-500"></div>
+                                    </div>
+                                </div>
+                                <span id="updateAdditions" class="text-green-400 w-10 text-right"></span>
+                            </div>
+                            <div class="flex items-center text-sm">
+                                <span class="text-red-400 w-20">
+                                    <i class="fas fa-minus mr-2"></i>Removed
+                                </span>
+                                <div class="flex-1 mx-2">
+                                    <div class="h-2 rounded-full bg-gray-700">
+                                        <div id="updateDeletionsBar"
+                                            class="h-2 rounded-full bg-red-400 transition duration-500"></div>
+                                    </div>
+                                </div>
+                                <span id="updateDeletions" class="text-red-400 w-10 text-right"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- main.js is a module (deferred); the scripts after it are deferred too, so they run
+         in this order once the page is parsed, after main.js has set the shared globals -->
+    <script type="module" src="/Osint-ToolKit-demo/static/js/main.js"></script>
+    <!-- Shared by result views and notes (snapshots of results render like the investigation page) -->
+    <script defer src="/Osint-ToolKit-demo/static/js/masonry.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/oi_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/ghunt_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/result_renderers.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/plugin_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/api/plugins/client.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/notes.js"></script>
+    
+<script type="application/json" id="builderTypes">{"bssid": "Wi-Fi BSSID", "crypto_btc": "Bitcoin address", "crypto_eth": "Ethereum address", "domain": "Domain", "email": "Email", "gaia_id": "Google Gaia ID", "ip": "IP address", "name": "Name", "payment_link": "Payment link", "phone": "Phone", "site_id": "Site owner ID", "telegram_id": "Telegram ID", "telegram_username": "Telegram @username", "text": "Free text", "url": "URL", "username": "Username", "vk": "VK profile"}</script>
+<script defer src="/Osint-ToolKit-demo/static/js/services/plugin_builder.js"></script>
+
+    
+</body>
+
+</html>

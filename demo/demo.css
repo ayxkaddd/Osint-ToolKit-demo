@@ -1,0 +1,37 @@
+/* The demo's bar above the header, in the app's greys (tailwind.config.js) */
+.demo-bar {
+    position: relative;
+    z-index: 45;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+    padding: 0.45rem 1.5rem;
+    background: #14151f;
+    border-bottom: 1px solid #24283b;
+    color: #c2c4d2;
+    font-size: 0.8rem;
+}
+.demo-bar i {
+    color: #c084fc;
+    margin-right: 0.35rem;
+}
+.demo-bar-links {
+    display: flex;
+    gap: 1rem;
+}
+.demo-bar a,
+.demo-bar button {
+    color: #d8b4fe;
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+}
+.demo-bar a:hover,
+.demo-bar button:hover {
+    color: #fff;
+    text-decoration: underline;
+}

@@ -1,0 +1,1215 @@
+// Renders a saved result's payload the way the investigation page shows it.
+// Shared by the investigation page and the notes editor (result snapshots in notes).
+
+const MODULES = {
+    ns: { name: 'Shared NS Domains', icon: 'network-wired', page: '/Osint-ToolKit-demo/ns' },
+    whois: { name: 'WHOIS', icon: 'circle-info', page: '/Osint-ToolKit-demo/whois' },
+    dns_recon: { name: 'DNS Reconnaissance', icon: 'globe', page: '/Osint-ToolKit-demo/dnsrecon' },
+    username: { name: 'Username Search', icon: 'user-check', page: '/Osint-ToolKit-demo/username' },
+    hlr: { name: 'HLR Phone Lookup', icon: 'phone', page: '/Osint-ToolKit-demo/phone' },
+    gitfive: { name: 'GitHub Recon (GitFive)', icon: 'github', page: '/Osint-ToolKit-demo/gitfive' },
+    vk_profile: { name: 'VK Profile History', icon: 'user', page: '/Osint-ToolKit-demo/vk' },
+    oi: { name: 'OSINT Industries', icon: 'shield', page: '/Osint-ToolKit-demo/oi' },
+    cavalier: { name: 'Hudson Rock Cavalier', icon: 'shield', page: '/Osint-ToolKit-demo/cavalier' },
+    ghunt: { name: 'GHunt Google Recon', icon: 'envelope', page: '/Osint-ToolKit-demo/ghunt' },
+    web_search: { name: 'Web Dorking', icon: 'magnifying-glass', page: '/Osint-ToolKit-demo/websearch' },
+    data_search: { name: 'Local Data Search', icon: 'file-lines' }, // removed module; old results stay readable
+    face_search: { name: 'Face Search', icon: 'face-smile', page: '/Osint-ToolKit-demo/face-search' },
+    sharetrace: { name: 'ShareTrace Link Enrichment', icon: 'share-nodes', page: null },
+    funstat: { name: 'Telegram Funstat', icon: 'message', page: '/Osint-ToolKit-demo/funstat' },
+    ip: { name: 'IP Lookup', icon: 'location-dot', page: '/Osint-ToolKit-demo/ip' },
+    website: { name: 'Website contacts', icon: 'address-book', page: '/Osint-ToolKit-demo/website' },
+    payment_link: { name: 'Payment link', icon: 'credit-card', page: '/Osint-ToolKit-demo/payment' },
+    phone: { name: 'Phone analysis', icon: 'phone', page: '/Osint-ToolKit-demo/phone' },
+    manual: { name: 'Added manually', icon: 'upload', page: null },
+};
+
+const METHOD_LABELS = {
+    tme_profile: 't.me profile',
+    lookup_ns: 'Shared domains',
+    whois_analysis: 'WHOIS analysis',
+    lookup_whois: 'WHOIS lookup',
+    lookup_whois_history: 'WHOIS history',
+    fingerprint: 'Website fingerprints',
+    lookup_dns_recon: 'Recon',
+    lookup_username: 'Username search',
+    hlr_lookup: 'HLR lookup',
+    lookup_gitfive: 'Profile',
+    lookup_vk_profile: 'Profile history',
+    lookup_oi: 'Report',
+    search_infostealers: 'Infostealer lookup',
+    lookup_ghunt_email: 'Email',
+    lookup_ghunt_gaia: 'Gaia ID',
+    lookup_ghunt_drive: 'Drive',
+    lookup_ghunt_geolocate: 'BSSID geolocation',
+    lookup_ghunt_spiderdal: 'Digital Asset Links',
+    search_osint: 'Auto dorks',
+    search_custom_dorks: 'Custom dorks',
+    search_data: 'Search',
+    search_data_get: 'Search',
+    search_faces: 'Face match',
+    lookup_user: 'User',
+    lookup_group: 'Group',
+    stats_min: 'Stats',
+    stats: 'Full stats',
+    groups: 'Groups',
+    messages: 'Messages (page)',
+    all_messages: 'All messages',
+    names_history: 'Names history',
+    names_and_usernames_history: 'Name & username history',
+    usernames_history: 'Usernames history',
+    common_groups_stat: 'Common groups',
+    group_members: 'Members',
+    search_text: 'Text search',
+    username_usage: 'Username usage',
+    ip_lookup: 'IP info',
+    lookup_website: 'Contacts',
+    lookup_payment_link: 'Merchant',
+    phone_info: 'Offline analysis',
+    enrich_links: 'Link enrichment',
+    run: 'Lookup', // plugins
+    upload: 'Outside source',
+};
+
+const moduleInfo = (service) =>
+    MODULES[service] || {
+        name: (service || 'unknown').replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
+        icon: 'terminal',
+        page: null,
+    };
+const methodLabel = (method) => METHOD_LABELS[method] || (method || '').replace(/_/g, ' ');
+
+function renderParameters(params) {
+    const kwargs = (params && (params.kwargs || params)) || {};
+    const entries = Object.entries(kwargs).filter(([, v]) => v !== null && v !== undefined && v !== '' && v !== false);
+    if (!entries.length) return '<div></div>';
+    return `<div class="flex flex-wrap gap-1.5">${entries
+        .map(([k, v]) => {
+            let text = typeof v === 'object' ? JSON.stringify(v) : String(v);
+            if (text.length > 120) text = text.slice(0, 120) + '…';
+            return `<span class="px-2 py-1 bg-gray-900 rounded-md text-xs border border-gray-800 font-mono"><span class="text-purple-400">${escapeHtml(k)}:</span> <span class="text-gray-200">${escapeHtml(text)}</span></span>`;
+        })
+        .join('')}</div>`;
+}
+
+// ----------------- RENDERERS -----------------
+
+function safeRender(service, method, data, record) {
+    try {
+        if (typeof isPluginResult === 'function' && isPluginResult(data)) return renderPluginResult(data, record);
+        const renderer = RENDERERS[`${service}.${method}`] || RENDERERS[service];
+        if (renderer) return renderer(data, record) || renderValue(data);
+    } catch (e) {
+        console.error(`Renderer for ${service}.${method} failed:`, e);
+    }
+    return renderValue(data);
+}
+
+const RENDERERS = {
+    'ns.lookup_ns': (data) => renderDomainList(Array.isArray(data) ? data : []),
+    'ns.whois_analysis': (data) => renderWhoisAnalysis((data && data.domains) || {}),
+    'ns.fingerprint': renderFingerprints,
+    'whois.lookup_whois_history': renderWhoisHistory,
+    'whois.lookup_whois': renderWhoisRecord,
+    dns_recon: renderDnsRecon,
+    username: renderUsernameSearch,
+    hlr: renderHlr,
+    gitfive: renderGitFive,
+    vk_profile: renderVkProfile,
+    oi: renderOi,
+    cavalier: renderCavalier,
+    ghunt: (data) => ghuntResultHtml(data), // static/js/ghunt_cards.js
+    web_search: renderWebSearch,
+    face_search: renderFaceSearch,
+    'funstat.lookup_user': renderFunstatUsers,
+    'funstat.groups': renderFunstatGroups,
+    'funstat.tme_profile': renderTmeProfile,
+    'funstat.messages': (data) => renderFunstatMessages(data && data.messages),
+    'funstat.all_messages': (data) => renderFunstatMessages(data && data.messages),
+    'funstat.group_members': (data) =>
+        renderTable(Array.isArray(data) ? data : [], [
+            'first_name',
+            'last_name',
+            'username',
+            'id',
+            'is_admin',
+            'today_msg',
+        ]),
+    'funstat.search_text': renderFunstatTextSearch,
+    'phone.phone_info': renderPhoneInfo,
+    ip: renderIpInfo,
+    website: renderWebsiteContacts,
+    payment_link: renderPaymentLink,
+    manual: renderManual,
+};
+
+// Something added by hand: text, identifiers, a link and files (screenshots, exports, pages)
+const INLINE_FILE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'pdf', 'txt', 'csv', 'tsv', 'log', 'md', 'json'];
+const IMAGE_FILE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'];
+
+function fileSize(bytes) {
+    if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${bytes} B`;
+}
+
+// A date as precise as it was given: "2019", "Mar 2019", "5 Mar 2019" or a local time (UTC stored)
+function eventDateText(date, precision) {
+    if (!date) return '';
+    const [y, m, d] = String(date).slice(0, 10).split('-').map(Number);
+    if (precision === 'year') return String(y);
+    if (precision === 'month')
+        return new Date(y, m - 1, 1).toLocaleDateString(undefined, { year: 'numeric', month: 'short' });
+    if (precision === 'time')
+        return new Date(`${date}Z`).toLocaleString(undefined, {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+        });
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+// Phone numbers in something added by hand that were written without a country code: the
+// full numbers each could be. Picking one adds it (investigation page, investigation_results.js).
+function noCountryCodeHtml(numbers, record) {
+    if (!numbers || !numbers.length || !window.manualPhonePicking) return '';
+    return `<div class="bg-amber-900/20 border border-amber-700/40 rounded-lg p-3 space-y-3 text-sm" data-manual-child="${escapeAttr((record && record.child_id) || '')}">
+        <div class="text-amber-200"><i class="fas fa-phone mr-1.5" aria-hidden="true"></i>${numbers.length === 1 ? 'This number has' : 'These numbers have'} no country code, so ${numbers.length === 1 ? "it isn't saved as a phone number" : "they aren't saved as phone numbers"}. Pick the right one:</div>
+        ${numbers
+            .map(
+                (n) => `<div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-mono text-white mr-1">${escapeHtml(n.typed)}</span>
+            ${
+                (n.suggestions || []).length
+                    ? n.suggestions
+                          .map(
+                              (s) => `<button type="button" data-manual-phone="${escapeAttr(s.value)}"
+                class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded bg-gray-800 hover:bg-purple-700/50 border border-gray-700 text-xs">
+                <span class="font-mono text-purple-200">${escapeHtml(s.display)}</span><span class="text-gray-400">${escapeHtml(s.country)}</span></button>`
+                          )
+                          .join('')
+                    : '<span class="text-xs text-gray-500">not a valid number in any of the likely countries</span>'
+            }</div>`
+            )
+            .join('')}
+    </div>`;
+}
+
+function renderManual(d, record) {
+    if (!d || d.kind !== 'manual') return renderValue(d);
+    const investigation =
+        (record && record.investigation_id) || window.pageInvestigationId || window.notesForInvestigation;
+    const fileUrl = (f, download = false) =>
+        `/Osint-ToolKit-demo/api/investigations/${encodeURIComponent(investigation)}/files/${encodeURIComponent(f.stored)}` +
+        (download ? `?download=1&filename=${encodeURIComponent(f.name)}` : '');
+    const files = d.files || [];
+    const images = files.filter((f) => IMAGE_FILE_EXTS.includes(f.stored.split('.').pop()));
+    const others = files.filter((f) => !images.includes(f));
+    // what the server found in it (names, numbers written without "+"...), shown where it is written
+    const found = d.found || [];
+    const entities = Object.entries(d.entities || {})
+        .flatMap(([type, values]) => (values || []).map((value) => ({ type, value })))
+        // identifier lines that weren't one identifier each ("Тел: +380...", two on a line)
+        .concat(found.filter((f) => String(f.path || '').startsWith('identifier_lines')));
+    const meta = [
+        d.source ? `<span><i class="fas fa-tag mr-1 text-gray-500"></i>${pivotInText(d.source)}</span>` : '',
+        d.date
+            ? `<span><i class="fas fa-calendar mr-1 text-gray-500"></i>${escapeHtml(eventDateText(d.date, d.date_precision))}</span>`
+            : '',
+        d.url ? `<span><i class="fas fa-link mr-1 text-gray-500"></i>${link(d.url)}</span>` : '',
+    ].filter(Boolean);
+    const hash = (f) =>
+        `<span class="font-mono text-[10px] text-gray-500 truncate" title="SHA-256 ${escapeAttr(f.sha256)}">sha256 ${escapeHtml((f.sha256 || '').slice(0, 16))}…</span>`;
+    const contents = (f) => {
+        if (f.content === undefined || f.content === null) return '';
+        const body =
+            typeof f.content === 'string'
+                ? `<pre class="text-xs text-gray-300 whitespace-pre-wrap break-words max-h-96 overflow-y-auto">${pivotInText(f.content.slice(0, 50000), found)}${f.content.length > 50000 ? '\n…' : ''}</pre>`
+                : renderValue(f.content);
+        return `<details class="mt-2"><summary class="text-xs text-gray-500 hover:text-gray-300 cursor-pointer select-none">Show contents</summary><div class="mt-2">${body}</div></details>`;
+    };
+    return `
+        <div class="space-y-4">
+            ${meta.length ? `<div class="flex flex-wrap gap-x-5 gap-y-1 text-sm text-gray-300">${meta.join('')}</div>` : ''}
+            ${d.text ? `<div class="whitespace-pre-wrap break-words text-sm text-gray-200 bg-gray-900/60 border border-gray-800 rounded-lg p-3 max-h-96 overflow-y-auto">${pivotInText(d.text, found)}</div>` : ''}
+            ${noCountryCodeHtml(d.no_country_code, record)}
+            ${d.data !== null && d.data !== undefined ? renderValue(d.data) : ''}
+            ${entities.length ? identifierGroupsHtml(entities) : ''}
+            ${
+                images.length
+                    ? `<div class="grid grid-cols-2 md:grid-cols-4 gap-3">${images
+                          .map(
+                              (f) => `
+                <figure class="bg-gray-900 border border-gray-800 rounded-lg overflow-hidden">
+                    <img src="${escapeAttr(fileUrl(f))}" alt="" loading="lazy" data-image-view="" data-image-title="${escapeAttr(f.name)}"
+                        data-image-note="${escapeAttr(`${fileSize(f.size)} · SHA-256 ${f.sha256}`)}" class="w-full h-36 object-cover cursor-zoom-in">
+                    <figcaption class="px-2 py-1.5 flex items-center justify-between gap-2 text-xs">
+                        <span class="truncate text-gray-300" title="${escapeAttr(f.name)}">${escapeHtml(f.name)}</span>
+                        <a href="${escapeAttr(fileUrl(f, true))}" class="text-gray-400 hover:text-white shrink-0" title="Download the original"><i class="fas fa-download"></i></a>
+                    </figcaption>
+                </figure>`
+                          )
+                          .join('')}</div>`
+                    : ''
+            }
+            ${others
+                .map((f) => {
+                    const ext = f.stored.split('.').pop();
+                    return `
+                <div class="bg-gray-900 border border-gray-800 rounded-lg px-3 py-2">
+                    <div class="flex items-center gap-3">
+                        <i class="fas ${ext === 'pdf' ? 'fa-file-pdf' : 'fa-file'} text-purple-300"></i>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-sm text-gray-200 truncate" title="${escapeAttr(f.name)}">${escapeHtml(f.name)}</div>
+                            <div class="flex items-center gap-2"><span class="text-[11px] text-gray-500">${escapeHtml(fileSize(f.size))}</span>${hash(f)}</div>
+                        </div>
+                        ${INLINE_FILE_EXTS.includes(ext) ? `<a href="${escapeAttr(fileUrl(f))}" target="_blank" rel="noopener" class="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs">Open</a>` : ''}
+                        <a href="${escapeAttr(fileUrl(f, true))}" class="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs">Download</a>
+                    </div>
+                    ${contents(f)}
+                </div>`;
+                })
+                .join('')}
+        </div>`;
+}
+
+function renderPhoneInfo(d) {
+    if (!d || !d.e164) return renderValue(d);
+    return `
+        <div class="space-y-3">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                ${stat('Number', d.international)}
+                ${stat('Country', d.location || d.region)}
+                ${stat('Original carrier', d.carrier || 'unknown')}
+                ${stat('Line type', d.line_type)}
+            </div>
+            <div class="text-xs text-gray-500">${d.valid ? 'Valid number' : 'Not a valid number'} · ${escapeHtml((d.timezones || []).join(', '))}</div>
+            <div class="flex flex-wrap gap-2 text-xs">
+                ${link(d.links && d.links.whatsapp, 'WhatsApp')} ${link(d.links && d.links.telegram, 'Telegram')} ${link(d.links && d.links.google, 'Google (all formats)')}
+            </div>
+        </div>`;
+}
+
+function renderIpInfo(d) {
+    if (!d || !d.ip) return renderValue(d);
+    const b = d.basic_info || {};
+    const a = d.abuse_info || null;
+    const sh = d.shodan_info || null;
+    return `
+        <div class="space-y-3">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                ${stat('IP', d.ip)}
+                ${stat('Location', [b.city, b.country].filter(Boolean).join(', ') || '—')}
+                ${stat('Network', b.org || '—')}
+                ${stat('Reverse DNS', d.reverse_dns || '—')}
+            </div>
+            ${a && !a.error ? `<div class="text-sm">AbuseIPDB: <b class="${a.abuseConfidenceScore > 50 ? 'text-red-300' : 'text-emerald-300'}">${escapeHtml(a.abuseConfidenceScore)}%</b> confidence, ${escapeHtml(a.totalReports)} reports${a.isTor ? ' · <span class="text-yellow-300">Tor exit</span>' : ''}</div>` : ''}
+            ${sh && !sh.error && sh.ports ? `<div class="text-sm">Shodan open ports: ${escapeHtml(sh.ports.join(', ') || 'none')}${(sh.vulns || []).length ? ` · <span class="text-red-300">${escapeHtml(sh.vulns.length)} CVEs</span>` : ''}</div>` : ''}
+            ${(d.warnings || []).map((w) => `<div class="text-xs text-yellow-300">${escapeHtml(w)}</div>`).join('')}
+        </div>`;
+}
+
+// ----------------- Website contacts and payment links -----------------
+// (also the module pages' own view: static/js/services/website.js, payment.js)
+
+function webRow(label, html) {
+    return html
+        ? `<div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-1 text-sm"><div class="text-gray-500">${escapeHtml(label)}</div><div class="text-gray-100 break-words min-w-0">${html}</div></div>`
+        : '';
+}
+
+function webSection(icon, title, inner, note = '') {
+    return inner
+        ? `<section class="bg-gray-900 rounded-lg p-5 border border-gray-800 min-w-0">
+            <h3 class="flex items-center justify-between gap-2 font-bold mb-3"><span><i class="fas ${icon} text-purple-300 mr-2"></i>${escapeHtml(title)}</span><span class="text-xs font-normal text-gray-500">${escapeHtml(note)}</span></h3>${inner}</section>`
+        : '';
+}
+
+function webLink(url, label = url) {
+    const safe = url && safeUrl(url);
+    return safe
+        ? `<a href="${escapeAttr(safe)}" target="_blank" rel="noopener noreferrer" class="text-purple-300 hover:text-white break-all">${escapeHtml(label)}</a>`
+        : escapeHtml(label || '');
+}
+
+const webChips = (type, values) => (values || []).map((v) => pivotChip(type, v)).join(' ');
+
+// Who a payment link pays (payment_links.lookup), as a card
+function renderPaymentLink(m) {
+    if (!m || !m.provider) return renderValue(m);
+    const amount = m.amount ? [m.amount, m.currency].filter(Boolean).join(' ') : '';
+    const pages = [
+        ['Support', m.support_url],
+        ['Privacy policy', m.privacy_url],
+        ['Terms', m.terms_url],
+    ]
+        .filter(([, url]) => url)
+        .map(([label, url]) => webLink(url, label))
+        .join(' · ');
+    return `
+        <section class="bg-gray-900 rounded-lg p-5 border border-gray-800 min-w-0">
+            <div class="flex items-start gap-3 mb-3">
+                ${m.logo ? `<img src="${escapeAttr(safeUrl(m.logo))}" alt="" referrerpolicy="no-referrer" data-img-error="hideImage" class="w-12 h-12 rounded-lg object-cover border border-gray-700">` : `<div class="w-12 h-12 rounded-lg bg-gray-800 flex items-center justify-center"><i class="fas ${m.kind === 'person' ? 'fa-user' : 'fa-store'} text-gray-400"></i></div>`}
+                <div class="min-w-0">
+                    <div class="text-xs uppercase tracking-wider text-gray-500">${escapeHtml(m.provider)} · ${m.kind === 'person' ? 'person' : 'merchant'}</div>
+                    <div class="text-lg font-bold text-white break-words">${m.name ? (m.kind === 'person' ? pivotText('name', m.name) : escapeHtml(m.name)) : 'No name given'}</div>
+                </div>
+            </div>
+            ${webRow('Email', m.email ? pivotChip('email', m.email) : '')}
+            ${webRow('Phone', m.phone ? pivotText('phone', m.phone) : '')}
+            ${webRow('Website', m.website ? `${webLink(m.website)}` : '')}
+            ${webRow('Country', escapeHtml(m.country || ''))}
+            ${webRow('Statement descriptor', escapeHtml(m.statement_descriptor || ''))}
+            ${webRow('Product', escapeHtml(m.product || ''))}
+            ${webRow('Amount', escapeHtml(amount))}
+            ${webRow('IBAN', m.iban ? `<span class="font-mono">${escapeHtml(m.iban)}</span>` : '')}
+            ${webRow('BIC', escapeHtml(m.bic || ''))}
+            ${webRow('Revtag', m.username ? pivotChip('username', m.username) : '')}
+            ${webRow('Payment methods', escapeHtml(m.payment_methods || ''))}
+            ${webRow('Description', escapeHtml(m.description || ''))}
+            ${webRow('Merchant code', escapeHtml(m.merchant_code || ''))}
+            ${webRow('Stripe account', m.account_id ? pivotChip('site_id', m.account_id) : '')}
+            ${webRow('Pages', pages)}
+            ${webRow('Status', m.closed ? 'closed' : '')}
+            ${webRow('Link', m.link ? webLink(m.link, m.link.length > 70 ? `${m.link.slice(0, 69)}…` : m.link) : '')}
+            ${m.note ? `<p class="mt-3 text-xs text-yellow-200/90 bg-yellow-900/20 border border-yellow-800/50 rounded-lg px-3 py-2">${escapeHtml(m.note)}</p>` : ''}
+        </section>`;
+}
+
+// What a site says about who runs it (site_contacts.lookup)
+function renderWebsiteContacts(d) {
+    if (!d || !d.site) {
+        return (d?.problems || []).length
+            ? `<p class="text-sm text-red-300">The site did not open: ${escapeHtml(d.problems.join('; '))}</p>`
+            : renderValue(d);
+    }
+    const s = d.site;
+    const page = (p) => (p ? `<span class="text-xs text-gray-500 ml-1">${escapeHtml(p)}</span>` : '');
+    const emails = (s.emails || [])
+        .map((e) => `<div class="py-0.5">${pivotChip('email', e.email)}${page(e.page)}</div>`)
+        .join('');
+    const phones = (s.phones || [])
+        .map(
+            (p) =>
+                `<div class="py-0.5">${pivotText('phone', p.phone)}${p.whatsapp ? ' <span class="text-xs text-emerald-300">WhatsApp</span>' : ''}${page(p.page)}</div>`
+        )
+        .join('');
+    const company = [
+        webRow('Name', escapeHtml((s.company || []).join(', '))),
+        ...Object.entries(s.company_ids || {}).map(([label, values]) => webRow(label, escapeHtml(values.join(', ')))),
+        webRow('Address', (s.addresses || []).map((a) => escapeHtml(a)).join('<br>')),
+    ].join('');
+    const accounts = (d.accounts || [])
+        .map((a) => {
+            const p = a.profile || {};
+            const name = p.fullname || p.full_name || p.name || p.display_name || p.first_name || '';
+            const about = p.description || p.bio || p.biography || p.about || '';
+            const counts = ['followers', 'following', 'posts']
+                .filter((k) => p[k])
+                .map((k) => `${escapeHtml(p[k])} ${k}`)
+                .join(' · ');
+            return `
+            <div class="flex gap-3 bg-gray-950/60 border border-gray-800 rounded-lg p-3 min-w-0">
+                ${a.picture ? `<img src="${escapeAttr(safeUrl(a.picture))}" alt="" referrerpolicy="no-referrer" data-img-error="hideImage" class="w-12 h-12 rounded-full object-cover border border-gray-700 shrink-0">` : '<div class="w-12 h-12 rounded-full bg-gray-800 shrink-0"></div>'}
+                <div class="min-w-0 space-y-1">
+                    <div class="flex items-center gap-2 flex-wrap"><span class="font-semibold text-white">${escapeHtml(a.site)}</span>${a.type ? pivotChip(a.type, a.name, `@${a.name}`) : escapeHtml(a.name)}<a href="${escapeAttr(safeUrl(a.url))}" target="_blank" rel="noopener noreferrer" class="text-gray-500 hover:text-purple-300" title="Open the profile"><i class="fas fa-external-link-alt text-xs"></i></a></div>
+                    ${name ? `<div class="text-sm text-gray-200">${escapeHtml(name)}</div>` : ''}
+                    ${about ? `<div class="text-xs text-gray-400 line-clamp-3">${pivotInText(about)}</div>` : ''}
+                    ${counts ? `<div class="text-xs text-gray-500">${counts}</div>` : ''}
+                    ${!a.profile ? '<div class="text-xs text-gray-600">The profile page said nothing more</div>' : ''}
+                </div>
+            </div>`;
+        })
+        .join('');
+    const stripe = (d.stripe_accounts || [])
+        .map(
+            (a) => `
+            <div class="bg-gray-950/60 border border-gray-800 rounded-lg p-3">
+                <div class="font-semibold text-white">${escapeHtml(a.name || 'Stripe account')} <span class="text-xs font-normal text-gray-500">Stripe</span></div>
+                ${webRow('Country', escapeHtml(a.country || ''))}${webRow('Currency', escapeHtml(a.currency || ''))}${webRow('Kind of business', escapeHtml(a.category || ''))}
+                ${webRow('Account', pivotChip('site_id', a.account_id))}
+                <p class="text-xs text-gray-500 mt-1">From the site's Stripe key. The support email and phone need a checkout link (Payment link).</p>
+            </div>`
+        )
+        .join('');
+    const payments = [
+        stripe,
+        (d.merchants || []).map(renderPaymentLink).join(''),
+        webRow('Payment links', webChips('payment_link', s.payment_links)),
+        webRow('PayPal', (s.paypal || []).map((u) => pivotChip('url', u)).join(' ')),
+        webRow('Bitcoin', webChips('crypto_btc', s.crypto_btc)),
+        webRow('Ethereum', webChips('crypto_eth', s.crypto_eth)),
+    ].join('');
+    const ids = (s.site_ids || []).filter((i) => !i.startsWith('acct_'));
+    return `
+        <div class="space-y-4">
+            <section class="bg-gray-900 rounded-lg p-5 border border-gray-800 flex gap-4 items-start min-w-0">
+                ${s.image ? `<img src="${escapeAttr(safeUrl(s.image))}" alt="" referrerpolicy="no-referrer" data-img-error="hideImage" class="w-28 h-16 rounded-lg object-cover border border-gray-700 shrink-0">` : ''}
+                <div class="min-w-0 space-y-1">
+                    <div class="text-lg font-bold text-white break-words">${escapeHtml(s.name || d.host)}</div>
+                    <div class="text-sm">${pivotText('domain', d.host)}${d.host !== d.domain ? ` <span class="text-xs text-gray-500">(asked for ${escapeHtml(d.domain)})</span>` : ''}</div>
+                    ${s.title && s.title !== s.name ? `<div class="text-sm text-gray-300">${escapeHtml(s.title)}</div>` : ''}
+                    ${s.description ? `<div class="text-xs text-gray-400">${escapeHtml(s.description)}</div>` : ''}
+                    ${(s.platforms || []).length ? `<div class="flex flex-wrap gap-1.5 pt-1">${s.platforms.map((p) => `<span class="px-2 py-0.5 rounded bg-gray-800 text-xs text-gray-300">${escapeHtml(p)}</span>`).join('')}</div>` : ''}
+                </div>
+            </section>
+            <div class="grid md:grid-cols-2 gap-4">
+                ${webSection('fa-address-book', 'Contacts', emails + phones, 'the page each is on')}
+                ${webSection('fa-building', 'Company', company)}
+            </div>
+            ${webSection('fa-users', 'Accounts it links to', accounts ? `<div class="grid md:grid-cols-2 gap-3">${accounts}</div>` : '', `${(d.accounts || []).length}`)}
+            ${webSection('fa-credit-card', 'Payments', payments)}
+            ${webSection('fa-fingerprint', 'Owner IDs', ids.length ? `<div class="flex flex-wrap gap-1.5">${webChips('site_id', ids)}</div><p class="text-xs text-gray-500 mt-2">Other sites with the same ID are very likely the same owner's.</p>` : '')}
+            <p class="text-xs text-gray-500">Read ${escapeHtml((d.pages || []).length)} pages: ${escapeHtml((d.pages || []).join(', '))}</p>
+            ${(d.problems || []).length ? `<details class="text-xs text-yellow-300/80"><summary class="cursor-pointer">${escapeHtml(d.problems.length)} could not be read</summary>${d.problems.map((p) => `<div>${escapeHtml(p)}</div>`).join('')}</details>` : ''}
+        </div>`;
+}
+
+function stat(label, value, color = 'text-white') {
+    return `
+        <div class="bg-gray-900 p-3 rounded-lg border border-gray-800 text-center min-w-0">
+            <div class="text-lg font-bold ${color} truncate">${escapeHtml(value ?? '—')}</div>
+            <div class="text-xs text-gray-400">${escapeHtml(label)}</div>
+        </div>`;
+}
+
+function link(url, text) {
+    const href = safeUrl(url);
+    if (!href) return escapeHtml(text || url || '');
+    return `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:underline break-all">${escapeHtml(text || url)}</a>`;
+}
+
+// type: the identifier type of the values (e.g. 'domain'); emails are recognised anyway
+function chips(values, limit = 200, cls = 'font-mono', type = null) {
+    const chip = (v) => {
+        const t = pivotTypeFor(type, v) || pivotTypeFor('email', v);
+        return t
+            ? pivotChip(t, String(v).trim().replace(/^@/, ''), v)
+            : `<span class="bg-gray-900 px-2 py-1 rounded-md text-xs ${cls} text-gray-200 border border-gray-800 break-all">${escapeHtml(v)}</span>`;
+    };
+    const shown = values.slice(0, limit).map(chip).join('');
+    const more =
+        values.length > limit
+            ? `<span class="text-xs text-gray-500 px-2 py-1">+${values.length - limit} more (see Raw JSON)</span>`
+            : '';
+    return `<div class="flex flex-wrap gap-1.5">${shown}${more}</div>`;
+}
+
+// Generic, readable rendering for any JSON value.
+// key: the field name the value came from (decides whether it is an identifier)
+function renderValue(value, depth = 0, key = null) {
+    if (value === null || value === undefined || value === '') return '<span class="text-gray-500">—</span>';
+    if (typeof value !== 'object') {
+        const text = String(value);
+        if (/^https?:\/\//i.test(text)) return link(text);
+        if (text.length > 300)
+            return `<div class="whitespace-pre-wrap break-words text-sm text-gray-200 max-h-64 overflow-y-auto">${pivotInText(text)}</div>`;
+        return `<span class="text-gray-200 break-words">${pivotField(key, text)}</span>`;
+    }
+    if (depth >= 3) {
+        return `<pre class="text-xs text-gray-400 whitespace-pre-wrap break-all max-h-48 overflow-y-auto">${escapeHtml(JSON.stringify(value, null, 2))}</pre>`;
+    }
+    if (Array.isArray(value)) {
+        if (!value.length) return '<span class="text-gray-500">none</span>';
+        if (value.every((v) => v === null || typeof v !== 'object'))
+            return chips(value.map(String), 200, 'font-mono', pivotKeyType(key));
+        if (value.every((v) => v && typeof v === 'object' && !Array.isArray(v))) return renderTable(value);
+        return `<div class="space-y-2">${value
+            .slice(0, 50)
+            .map((v) => `<div class="bg-gray-900/60 rounded-lg p-2">${renderValue(v, depth + 1)}</div>`)
+            .join('')}</div>`;
+    }
+    const entries = Object.entries(value);
+    if (!entries.length) return '<span class="text-gray-500">empty</span>';
+    return `
+        <dl class="grid grid-cols-1 md:grid-cols-[minmax(8rem,auto)_1fr] gap-x-4 gap-y-1.5 text-sm">
+            ${entries
+                .map(
+                    ([k, v]) => `
+                <dt class="text-gray-500 text-xs pt-0.5 break-all">${escapeHtml(k.replace(/_/g, ' '))}</dt>
+                <dd class="min-w-0">${renderValue(v, depth + 1, k)}</dd>
+            `
+                )
+                .join('')}
+        </dl>`;
+}
+
+function renderTable(rows, columns = null, limit = 200) {
+    if (!rows.length) return '<p class="text-gray-400 text-sm">No entries.</p>';
+    if (!columns) {
+        const counts = {};
+        rows.slice(0, 50).forEach((r) =>
+            Object.entries(r).forEach(([k, v]) => {
+                if (v !== null && v !== '' && typeof v !== 'object') counts[k] = (counts[k] || 0) + 1;
+            })
+        );
+        columns = Object.keys(counts)
+            .sort((a, b) => counts[b] - counts[a])
+            .slice(0, 8);
+    }
+    const cell = (v, column) => {
+        if (v === null || v === undefined || v === '') return '<span class="text-gray-600">—</span>';
+        if (typeof v === 'object')
+            return `<span class="text-gray-400 font-mono text-[11px]">${escapeHtml(JSON.stringify(v).slice(0, 80))}</span>`;
+        const text = String(v);
+        return /^https?:\/\//i.test(text)
+            ? link(text, text.length > 60 ? text.slice(0, 60) + '…' : text)
+            : pivotField(column, text);
+    };
+    return `
+        <div class="overflow-x-auto border border-gray-800 rounded-lg max-h-[32rem] overflow-y-auto">
+            <table class="w-full text-xs">
+                <thead class="bg-gray-900 sticky top-0"><tr>${columns.map((c) => `<th class="text-left px-3 py-2 text-gray-400 font-semibold whitespace-nowrap">${escapeHtml(c.replace(/_/g, ' '))}</th>`).join('')}</tr></thead>
+                <tbody>${rows
+                    .slice(0, limit)
+                    .map(
+                        (r) =>
+                            `<tr class="border-t border-gray-800/80 hover:bg-gray-900/60">${columns.map((c) => `<td class="px-3 py-1.5 text-gray-200 align-top break-words max-w-xs">${cell(r[c], c)}</td>`).join('')}</tr>`
+                    )
+                    .join('')}</tbody>
+            </table>
+        </div>
+        ${rows.length > limit ? `<p class="text-xs text-gray-500 mt-2">Showing ${limit} of ${rows.length} (see Raw JSON for all)</p>` : ''}`;
+}
+
+function renderDomainList(domains) {
+    return `
+        <div class="space-y-2">
+            <span class="text-sm font-semibold text-gray-300">${domains.length} shared domain${domains.length === 1 ? '' : 's'}</span>
+            <div class="max-h-80 overflow-y-auto">${chips(domains, 500)}</div>
+        </div>`;
+}
+
+function renderWhoisAnalysis(domains) {
+    const rows = Object.entries(domains).map(([domain, w]) => ({
+        domain,
+        registrant: w && w.registrant,
+        email: w && w.email,
+        registrar: w && w.registrar,
+        created: w && w.creation_date ? String(w.creation_date).slice(0, 10) : null,
+        error: w && w.error,
+    }));
+    const groupsBy = (key) => {
+        const map = {};
+        rows.forEach((r) => {
+            if (r[key]) (map[r[key]] = map[r[key]] || []).push(r.domain);
+        });
+        return Object.entries(map)
+            .filter(([, list]) => list.length > 1)
+            .sort((a, b) => b[1].length - a[1].length);
+    };
+    const groupHtml = [
+        ['registrant', 'Same registrant'],
+        ['email', 'Same email'],
+        ['registrar', 'Same registrar'],
+    ]
+        .map(([key, label]) => {
+            const groups = groupsBy(key);
+            if (!groups.length) return '';
+            return `
+            <div>
+                <h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">${label}</h5>
+                <div class="space-y-1.5">${groups
+                    .slice(0, 20)
+                    .map(
+                        ([value, list]) => `
+                    <details class="bg-gray-900 rounded-lg px-3 py-2 border border-gray-800">
+                        <summary class="text-sm cursor-pointer"><span class="text-gray-200">${escapeHtml(value)}</span> <span class="text-xs text-gray-500">· ${list.length} domains</span></summary>
+                        <div class="mt-2">${chips(list)}</div>
+                    </details>`
+                    )
+                    .join('')}</div>
+            </div>`;
+        })
+        .join('');
+    return `
+        <div class="space-y-5">
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                ${stat('Domains analyzed', rows.length)}
+                ${stat('With WHOIS data', rows.filter((r) => !r.error).length, 'text-emerald-400')}
+                ${stat('Errors', rows.filter((r) => r.error).length, 'text-yellow-400')}
+            </div>
+            ${groupHtml ? `<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">${groupHtml}</div>` : '<p class="text-sm text-gray-400">No shared registrant, email or registrar between these domains.</p>'}
+            ${renderTable(rows, ['domain', 'registrant', 'email', 'registrar', 'created', 'error'], 500)}
+        </div>`;
+}
+
+function renderFingerprints(data) {
+    const sites = Object.values((data && data.domains) || {}).filter(Boolean);
+    if (!sites.length) return '<p class="text-sm text-gray-400">No website answered.</p>';
+    const ids = (f) =>
+        Object.values(f.trackers || {})
+            .flat()
+            .join(', ');
+    const tags = [
+        ...new Set(sites.flatMap((f) => Object.values(f.trackers || {}).flat()).filter((id) => builtwithTagUrl(id))),
+    ];
+    return `<div class="space-y-2">
+        <span class="text-sm font-semibold text-gray-300">${sites.length} website${sites.length === 1 ? '' : 's'} answered${(data.no_response || []).length ? ` · ${data.no_response.length} didn't` : ''}</span>
+        ${renderTable(
+            sites.map((f) => ({
+                domain: f.domain,
+                status: f.status,
+                title: f.title,
+                ips: (f.ips || []).join(', '),
+                tech: (f.tech || []).join(', '),
+                ids: ids(f),
+            })),
+            ['domain', 'status', 'title', 'ips', 'tech', 'ids']
+        )}
+        ${tags.length ? `<div class="text-xs text-gray-400 flex flex-wrap items-center gap-x-3 gap-y-1">Tags: ${tags.map(trackerTag).join('')}</div>` : ''}
+    </div>`;
+}
+
+function renderWhoisHistory(data) {
+    const records = (data && data.records) || [];
+    if (!records.length) return renderValue(data);
+    const contacts = ((data.analysis || {}).contacts || []).filter((c) => !c.privacy);
+    const nsHtml = nsLookupSuggestion(
+        records.map((r) => {
+            const date = String(
+                (r.audit && r.audit.updatedDate) || r.updatedDateISO8601 || r.createdDateISO8601 || ''
+            ).slice(0, 10);
+            return { servers: r.nameServers || [], first_seen: date, last_seen: date };
+        }),
+        { compact: true }
+    );
+    return `
+        <div class="space-y-3">
+            <span class="text-sm font-semibold text-gray-300">${records.length} historical record${records.length === 1 ? '' : 's'}</span>
+            ${
+                contacts.length
+                    ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Real contacts ever listed</h5>
+                <div class="space-y-1.5">${contacts
+                    .map(
+                        (c) => `<div class="flex items-center gap-2 flex-wrap text-sm">
+                    <span class="text-gray-200">${escapeHtml([c.name, c.organization].filter(Boolean).join(' · ') || 'Unnamed')}</span>
+                    ${c.email ? pivotChip('email', c.email) : ''}${c.telephone ? pivotChip('phone', c.telephone) : ''}
+                    <span class="text-xs text-gray-500">${escapeHtml((c.roles || []).join(', '))} · ${escapeHtml(c.first_seen || '?')} → ${escapeHtml(c.last_seen || '?')}</span>
+                </div>`
+                    )
+                    .join('')}</div></div>`
+                    : ''
+            }
+            ${nsHtml ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Same name servers</h5><div class="bg-gray-900 rounded-lg border border-gray-800">${nsHtml}</div></div>` : ''}
+            ${renderTable(
+                records.map((r) => ({
+                    updated: (r.updatedDateISO8601 || r.audit?.updatedDate || '').slice(0, 10),
+                    created: (r.createdDateISO8601 || '').slice(0, 10),
+                    expires: (r.expiresDateISO8601 || '').slice(0, 10),
+                    registrar: r.registrarName,
+                    registrant: r.registrantContact && (r.registrantContact.name || r.registrantContact.organization),
+                    email: r.registrantContact && r.registrantContact.email,
+                    name_servers: (r.nameServers || []).join(', '),
+                }))
+            )}
+        </div>`;
+}
+
+function renderWhoisRecord(data) {
+    if (!data || typeof data !== 'object') return renderValue(data);
+    const { domain_raw_text, ip_raw_text, ...fields } = data;
+    return `${renderValue(fields)}${domain_raw_text ? `<details class="mt-3"><summary class="text-xs text-gray-500 cursor-pointer">Raw WHOIS</summary><pre class="mt-2 bg-gray-950 rounded-lg p-3 text-xs text-gray-400 whitespace-pre-wrap break-all max-h-80 overflow-y-auto">${escapeHtml(domain_raw_text)}</pre></details>` : ''}`;
+}
+
+function renderDnsRecon(data) {
+    if (!data || typeof data !== 'object') return renderValue(data);
+    const summary = data.summary || {};
+    const subdomains = (data.subdomains || []).map((s) => (typeof s === 'string' ? { name: s } : s));
+    const records = Object.entries(data.dns_records || {}).filter(([, v]) => v && v.length);
+    const intel = data.intel || {};
+    const whois = data.whois_info || {};
+    const emails = [
+        ...new Set(
+            [
+                ...(intel.emails || []),
+                ...(intel.cert_emails || []),
+                ...((intel.dmarc || {}).report_emails || []),
+                ...[].concat(whois.emails || []),
+            ].map((e) => String(e).toLowerCase())
+        ),
+    ];
+    const networks = {};
+    (data.hosting || []).forEach((h) => {
+        const key = h.as_name || 'Unknown network';
+        (networks[key] = networks[key] || []).push(h.ip);
+    });
+    const field = (label, value) =>
+        value
+            ? `<div><div class="text-xs text-gray-500">${escapeHtml(label)}</div><div class="text-sm text-gray-200">${escapeHtml(value)}</div></div>`
+            : '';
+    return `
+        <div class="space-y-5">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                ${stat('Domain', data.domain || data.target_domain)}
+                ${stat('Names found', summary.total_subdomains ?? subdomains.length, 'text-purple-400')}
+                ${stat('Resolve now', summary.resolving_subdomains ?? '—', 'text-blue-400')}
+                ${stat('Respond over HTTP', summary.alive_subdomains ?? subdomains.filter((s) => s.is_alive).length, 'text-emerald-400')}
+            </div>
+            ${
+                data.intel
+                    ? `<div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                ${field('Mail provider', (intel.mail_providers || []).join(', '))}
+                ${field('DNS provider', (intel.dns_providers || []).join(', '))}
+                ${field('Sends email through', ((intel.spf || {}).services || []).join(', '))}
+                ${field('First certificate', intel.first_certificate)}
+                ${
+                    (intel.tracking_ids || []).length
+                        ? `<div class="col-span-2 md:col-span-4"><div class="text-xs text-gray-500">Tracking IDs</div><div class="text-sm flex flex-wrap gap-x-3 gap-y-1">${intel.tracking_ids
+                              .map(
+                                  (t) =>
+                                      `<span title="${escapeAttr(`${t.label} · ${t.names.join(', ')}`)}">${trackerTag(t.id)}</span>`
+                              )
+                              .join('')}</div></div>`
+                        : ''
+                }
+                ${field('Registrar', whois.registrar)}
+                ${field('Registered', (whois.creation_date || '').slice(0, 10))}
+                ${field('Registrant', [whois.registrant, whois.org, whois.country].filter(Boolean).join(' · '))}
+            </div>`
+                    : ''
+            }
+            ${emails.length ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Email addresses</h5><div class="flex flex-wrap gap-1.5">${emails.map((e) => pivotChip('email', e)).join('')}</div></div>` : ''}
+            ${(() => {
+                const sets = [
+                    { servers: (data.dns_records || {}).NS || [], label: 'current' },
+                    ...(((data.dns_history || {}).securitytrails || {}).NS || []).map((r) => ({
+                        servers: r.values || [],
+                        first_seen: r.first_seen,
+                        last_seen: r.last_seen || 'now',
+                    })),
+                ];
+                const html = nsLookupSuggestion(sets, { compact: true });
+                return html
+                    ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Same name servers</h5><div class="bg-gray-900 rounded-lg border border-gray-800">${html}</div></div>`
+                    : '';
+            })()}
+            ${(intel.verifications || []).length ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Verification tokens</h5>${renderTable(intel.verifications, ['service', 'token'])}</div>` : ''}
+            ${
+                Object.keys(networks).length
+                    ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Hosting</h5><div class="space-y-2">${Object.entries(
+                          networks
+                      )
+                          .map(
+                              ([name, ips]) => `
+                <div class="bg-gray-900 rounded-lg p-3 border border-gray-800"><div class="text-sm text-gray-200 mb-2">${escapeHtml(name)}</div><div class="flex flex-wrap gap-1.5">${ips.map((ip) => pivotChip('ip', ip)).join('')}</div></div>`
+                          )
+                          .join('')}</div></div>`
+                    : ''
+            }
+            ${
+                subdomains.length
+                    ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Subdomains</h5>${renderTable(
+                          subdomains.map((s) => ({
+                              name: s.name,
+                              resolves: s.resolves,
+                              ips: (s.ips || []).join(', '),
+                              status_code: s.status_code,
+                              title: s.title,
+                              first_cert: s.first_cert,
+                          })),
+                          ['name', 'resolves', 'ips', 'status_code', 'title', 'first_cert']
+                      )}</div>`
+                    : ''
+            }
+            ${
+                records.length
+                    ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">DNS records</h5><div class="grid grid-cols-1 md:grid-cols-2 gap-3">${records
+                          .map(
+                              ([type, list]) => `
+                <div class="bg-gray-900 rounded-lg p-3 border border-gray-800"><div class="text-xs font-bold text-blue-400 mb-2">${escapeHtml(type)}</div>${chips(list.map(String))}</div>`
+                          )
+                          .join('')}</div></div>`
+                    : ''
+            }
+            ${!data.intel && whois && Object.keys(whois).length ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">WHOIS</h5>${renderValue(whois)}</div>` : ''}
+            ${data.port_scan_results && data.port_scan_results.length ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Open ports</h5>${renderTable(data.port_scan_results)}</div>` : ''}
+        </div>`;
+}
+
+// An email provider's icon (the favicon of the address's domain), named in its tooltip;
+// the name shows as text instead when the icon doesn't load
+function mailboxIcon(provider, email, size = 'w-4 h-4') {
+    const domain = String(email || '').split('@')[1] || '';
+    const name = escapeHtml(provider || domain);
+    const fallback = `<span class="text-[11px] uppercase tracking-wide text-gray-500 shrink-0"${domain ? ' hidden' : ''}>${name}</span>`;
+    if (!domain) return fallback;
+    const src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+    return `<img src="${escapeAttr(src)}" alt="${name}" title="${name}" loading="lazy" referrerpolicy="no-referrer"
+        class="${size} shrink-0 rounded-sm bg-white/95 p-px" data-img-error="mailboxIconFailed">${fallback}`;
+}
+window.mailboxIcon = mailboxIcon;
+
+function mailboxIconFailed(img) {
+    img.nextElementSibling.hidden = false;
+    img.remove();
+}
+
+// The usernames a username search followed from found profiles: where each came from
+// (the account and the link in it) and how many accounts it had
+function usernameTrailHtml(data) {
+    const followed = (data.followed || []).filter((item) => item && item.username);
+    if (!followed.length) return '';
+    return `<div>
+        <h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Followed clues (${followed.length})</h5>
+        <div class="space-y-1.5">${followed
+            .map((item) => {
+                const via = item.via || {};
+                const link = via.link ? safeUrl(/^https?:/i.test(via.link) ? via.link : `https://${via.link}`) : '';
+                return `<div class="flex flex-wrap items-center gap-2 text-sm" style="padding-left:${(Math.max(1, item.depth || 1) - 1) * 1.25}rem">
+                    ${pivotText('username', via.username || data.username, '@' + (via.username || data.username))}
+                    <span class="text-gray-500">→ ${escapeHtml(via.site_name || 'a profile')}</span>
+                    ${link ? `<a href="${escapeAttr(link)}" target="_blank" rel="noopener noreferrer" class="text-amber-300 hover:underline font-mono text-xs truncate max-w-[16rem]" title="${escapeAttr(via.link)}">${escapeHtml(String(via.link).replace(/^https?:\/\/(www\.)?/i, ''))}</a>` : `<span class="text-gray-500 text-xs">${escapeHtml(String(via.field || '').replace(/_/g, ' '))}</span>`}
+                    <span class="text-gray-500">→</span>
+                    ${pivotText('username', item.username, '@' + item.username)}
+                    <span class="text-xs text-gray-400">${escapeHtml(item.found ?? 0)} account${item.found === 1 ? '' : 's'}</span>
+                </div>`;
+            })
+            .join('')}</div>
+    </div>`;
+}
+
+function renderUsernameSearch(data) {
+    if (!data || typeof data !== 'object' || !Array.isArray(data.results)) return renderValue(data);
+    const stats = data.stats || {};
+    const found = data.results;
+    const byCategory = {};
+    found.forEach((acc) => {
+        (byCategory[acc.category || 'other'] = byCategory[acc.category || 'other'] || []).push(acc);
+    });
+    return `
+        <div class="space-y-5">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                ${stat('Username', data.username)}
+                ${stat('Profiles found', found.length, 'text-emerald-400')}
+                ${stat('Sites checked', stats.checked ?? stats.total)}
+                ${stat('Duration', stats.duration != null ? `${stats.duration}s` : '—')}
+            </div>
+            ${
+                (data.mailboxes || []).length
+                    ? `<div>
+                <h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Email addresses (${data.mailboxes.length})</h5>
+                <div class="flex flex-wrap gap-2">${data.mailboxes
+                    .map(
+                        (m) => `
+                    <span class="inline-flex items-center gap-2 max-w-full px-2.5 py-1.5 rounded-lg bg-gray-800/40 border border-gray-800">
+                        ${mailboxIcon(m.provider, m.email)}${pivotText('email', m.email)}
+                    </span>`
+                    )
+                    .join('')}</div>
+            </div>`
+                    : ''
+            }
+            ${usernameTrailHtml(data)}
+            ${Object.entries(byCategory)
+                .sort()
+                .map(
+                    ([cat, accounts]) => `
+                <div>
+                    <h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">${escapeHtml(cat)} (${accounts.length})</h5>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        ${accounts
+                            .map(
+                                (acc) => `
+                            <div class="bg-gray-900 p-3 rounded-lg border border-gray-800 min-w-0">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-semibold text-white text-sm truncate">${escapeHtml(acc.site_name || 'Site')}</span>
+                                    ${safeUrl(acc.url) ? `<a href="${escapeAttr(safeUrl(acc.url))}" target="_blank" rel="noopener noreferrer" class="text-purple-400 hover:text-purple-300 shrink-0"><i class="fas fa-arrow-up-right-from-square w-4 text-[14px] text-center" aria-hidden="true"></i></a>` : ''}
+                                </div>
+                                ${acc.profile_data && Object.keys(acc.profile_data).length ? `<details class="mt-2"><summary class="text-xs text-gray-500 cursor-pointer">Profile data</summary><div class="mt-2">${renderValue(acc.profile_data, 1)}</div></details>` : ''}
+                            </div>`
+                            )
+                            .join('')}
+                    </div>
+                </div>`
+                )
+                .join('')}
+            ${data.web_mentions && data.web_mentions.length ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Web mentions</h5>${renderTable(data.web_mentions, ['title', 'url', 'domain'])}</div>` : ''}
+        </div>`;
+}
+
+function renderHlr(data) {
+    const results = (data && data.results) || [];
+    return `
+        <div class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+                ${stat('Numbers', results.length)}
+                ${stat('Balance after lookup', data && data.balance)}
+            </div>
+            ${renderTable(results, ['phone', 'status', 'operator', 'region', 'mcc', 'mnc', 'imsi'])}
+        </div>`;
+}
+
+function renderGitFive(data) {
+    if (!data || typeof data !== 'object' || !('username' in data)) return renderValue(data);
+    const emails = Object.entries(data.registered_emails || {}).map(([email, info]) => ({
+        email,
+        username: info && info.username,
+        full_name: info && info.full_name,
+        is_target: info && info.is_target,
+    }));
+    return `
+        <div class="space-y-5">
+            <div class="flex items-start gap-5 bg-gray-900 rounded-lg p-5 border border-gray-800">
+                ${safeUrl(data.avatar_url) ? `<img src="${escapeAttr(safeUrl(data.avatar_url))}" alt="" loading="lazy" data-image-view="" data-image-title="Profile picture" class="w-16 h-16 rounded-lg border border-gray-700 shrink-0">` : ''}
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h4 class="text-xl font-bold text-white">${escapeHtml(data.name || data.username)}</h4>
+                        <span class="text-sm text-gray-400 font-mono">${pivotText('username', data.username, '@' + data.username)}</span>
+                        ${data.is_site_admin ? '<span class="px-2 py-0.5 text-xs bg-yellow-500 text-black rounded font-bold">Admin</span>' : ''}
+                    </div>
+                    ${data.bio ? `<p class="text-gray-300 text-sm mt-1">${pivotInText(data.bio)}</p>` : ''}
+                    <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-gray-400">
+                        ${data.company ? `<span><i class="fas fa-building w-3.5 inline mr-1 text-[12px] text-center" aria-hidden="true"></i>${escapeHtml(data.company)}</span>` : ''}
+                        ${data.location ? `<span><i class="fas fa-location-dot w-3.5 inline mr-1 text-[12px] text-center" aria-hidden="true"></i>${escapeHtml(data.location)}</span>` : ''}
+                        ${data.blog ? `<span><i class="fas fa-link w-3.5 inline mr-1 text-[12px] text-center" aria-hidden="true"></i>${link(data.blog)}</span>` : ''}
+                        <span>${escapeHtml(data.nb_public_repos ?? 0)} repos · ${escapeHtml(data.nb_followers ?? 0)} followers · ${escapeHtml(data.nb_following ?? 0)} following</span>
+                        ${data.created_at ? `<span>Joined ${escapeHtml(data.created_at)}</span>` : ''}
+                    </div>
+                </div>
+            </div>
+            ${emails.length ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Emails found (${emails.length})</h5>${renderTable(emails, ['email', 'username', 'full_name', 'is_target'])}</div>` : ''}
+            ${(data.usernames || []).length ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Usernames</h5>${chips(data.usernames, 200, 'font-mono', 'username')}</div>` : ''}
+            ${(data.domains || []).length ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Domains</h5>${chips(data.domains, 200, 'font-mono', 'domain')}</div>` : ''}
+            ${(data.ssh_keys || []).length ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">SSH keys</h5>${chips(data.ssh_keys)}</div>` : ''}
+            ${(data.repos || []).length ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Repositories (${data.repos.length})</h5>${renderTable(data.repos, ['name', 'main_language', 'stars', 'forks', 'is_fork'])}</div>` : ''}
+        </div>`;
+}
+
+// Columns of the snapshots table, shown when any snapshot has them
+const VK_TABLE_COLUMNS = [
+    'year_month',
+    'full_name',
+    'username',
+    'email',
+    'mobile_phone',
+    'city',
+    'region',
+    'country',
+    'birth_date',
+    'last_login',
+    'last_visit',
+    'device',
+    'followers',
+    'university',
+];
+
+function renderVkProfile(data) {
+    if (!data || typeof data !== 'object' || !Array.isArray(data.entries)) return renderValue(data);
+    return `
+        <div class="space-y-4">
+            <span class="text-sm font-semibold text-gray-300">${data.entries.length} snapshot${data.entries.length === 1 ? '' : 's'}${(data.photos || []).length ? `, ${data.photos.length} photos` : ''}</span>
+            ${renderTable(
+                data.entries,
+                VK_TABLE_COLUMNS.filter((c) =>
+                    data.entries.some((e) => e && e[c] !== null && e[c] !== undefined && e[c] !== '')
+                )
+            )}
+            ${(data.empty_periods || []).length ? `<p class="text-xs text-gray-500">No snapshot for ${escapeHtml(data.empty_periods.join(', '))}</p>` : ''}
+            ${(data.photos || []).length ? `<div><h5 class="text-xs font-semibold text-gray-400 uppercase mb-2">Photos</h5><div class="space-y-1">${data.photos.map((p) => `<div class="text-xs">${link(p)}</div>`).join('')}</div></div>` : ''}
+        </div>`;
+}
+
+function renderOi(data) {
+    if (data && data.url) {
+        return `
+            <div class="bg-gray-900 p-5 rounded-lg border border-gray-800 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3"><i class="fas fa-clipboard-check w-8 text-emerald-400 text-[28px] text-center" aria-hidden="true"></i><span class="text-white font-semibold">PDF report generated</span></div>
+                <a href="${escapeAttr(safeUrl(data.url))}" target="_blank" class="btn-secondary"><i class="fas fa-download w-4 text-[14px] text-center" aria-hidden="true"></i>Open report</a>
+            </div>`;
+    }
+    if (data && Array.isArray(data.modules)) {
+        return (
+            (data.error ? `<p class="text-sm text-red-300 mb-4">${escapeHtml(data.error)}</p>` : '') +
+            oiResultsHtml(data.modules, data.modules_checked)
+        );
+    }
+    return renderValue(data);
+}
+
+function renderCavalier(data) {
+    if (!data || typeof data !== 'object') return renderValue(data);
+    if (data.error)
+        return `<p class="text-sm text-gray-400">No infostealer records for <span class="font-mono text-gray-200">${escapeHtml(data.query || '')}</span>.</p>`;
+    const entries = data.stealers || data.data || [];
+    if (!entries.length) return renderValue(data);
+    return `
+        <div class="space-y-3">
+            <span class="text-sm font-semibold text-red-300">${entries.length} compromised machine${entries.length === 1 ? '' : 's'}</span>
+            ${entries
+                .map(
+                    (e) => `
+                <div class="bg-gray-900 rounded-lg p-4 border border-red-900/40 space-y-3">
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                        <div><div class="text-gray-500">Compromised</div><div class="text-gray-200">${escapeHtml((e.date_compromised || '').slice(0, 19).replace('T', ' '))}</div></div>
+                        <div><div class="text-gray-500">Computer</div><div class="text-gray-200 break-all">${escapeHtml(e.computer_name)}</div></div>
+                        <div><div class="text-gray-500">OS</div><div class="text-gray-200">${escapeHtml(e.operating_system)}</div></div>
+                        <div><div class="text-gray-500">IP</div><div class="text-gray-200 font-mono">${pivotText('ip', e.ip)}</div></div>
+                    </div>
+                    ${e.malware_path ? `<div class="text-xs"><span class="text-gray-500">Malware path:</span> <span class="font-mono text-gray-300 break-all">${escapeHtml(e.malware_path)}</span></div>` : ''}
+                    ${(e.top_logins || []).length ? `<div><div class="text-xs text-gray-500 mb-1">Top logins</div>${chips(e.top_logins, 200, 'font-mono', 'username')}</div>` : ''}
+                    ${(e.top_passwords || []).length ? `<div><div class="text-xs text-gray-500 mb-1">Top passwords</div>${chips(e.top_passwords)}</div>` : ''}
+                    ${(e.credentials || []).length ? `<div><div class="text-xs text-gray-500 mb-1">Credentials</div>${renderTable(e.credentials, ['domain', 'username', 'url'])}</div>` : ''}
+                </div>`
+                )
+                .join('')}
+        </div>`;
+}
+
+function renderWebSearch(data) {
+    const results = (data && data.results) || [];
+    if (!results.length) return renderValue(data);
+    return `
+        <div class="space-y-3">
+            <div class="grid grid-cols-3 gap-3">
+                ${stat('Hits', data.total_results ?? results.length)}
+                ${stat('Dorks', data.dorks_executed ?? '—', 'text-purple-400')}
+                ${stat('Engines', (data.engines_used || []).length || '—', 'text-blue-400')}
+            </div>
+            <div class="space-y-2">
+                ${results
+                    .slice(0, 200)
+                    .map(
+                        (r) => `
+                    <div class="bg-gray-900 p-3 rounded-lg border border-gray-800">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="text-sm font-semibold">${link(r.link || r.url, r.title || r.link || r.url)}</div>
+                            ${r.engine ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-800 text-gray-400 uppercase shrink-0">${escapeHtml(r.engine)}</span>` : ''}
+                        </div>
+                        ${r.snippet ? `<p class="text-xs text-gray-400 mt-1">${pivotInText(r.snippet)}</p>` : ''}
+                    </div>`
+                    )
+                    .join('')}
+            </div>
+        </div>`;
+}
+
+// Stands in for a photo that can't load (links to target photos often expire).
+// Small avatars show only the icon.
+function imagePlaceholderHtml(sizeClass, iconOnly = false) {
+    return `<div class="${sizeClass} flex flex-col items-center justify-center gap-2 bg-gray-800 text-gray-500 text-xs" title="Image unavailable"><i class="fas fa-user ${iconOnly ? '' : 'text-3xl'}"></i>${iconOnly ? '' : 'Image unavailable'}</div>`;
+}
+
+// onerror of an <img data-placeholder-size="...">: replaces it, or the button around it that opens the viewer
+function imageLoadFailed(img) {
+    img.onerror = null;
+    const target = img.closest('[data-image-view]') || img;
+    target.insertAdjacentHTML(
+        'afterend',
+        imagePlaceholderHtml(img.dataset.placeholderSize, 'placeholderIconOnly' in img.dataset)
+    );
+    target.remove();
+}
+
+function faceImageHtml(url, name, sizeClass, imageClass) {
+    if (!url) return imagePlaceholderHtml(sizeClass);
+    return `<img src="${escapeAttr(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-image-view="" data-image-title="${escapeAttr(name || 'Match')}"
+        data-placeholder-size="${sizeClass}" data-img-error="imageLoadFailed" class="${sizeClass} ${imageClass}">`;
+}
+
+function renderFaceSearch(data) {
+    const list = Array.isArray(data) ? data : (data && data.results) || [];
+    const query = !Array.isArray(data) && data && /^data:image\//.test(data.query_image || '') ? data.query_image : '';
+    const queryHtml = query
+        ? `<div class="flex items-center gap-3 text-xs text-gray-400 mb-3"><img src="${escapeAttr(query)}" alt="Searched face" data-image-view="" class="w-14 h-14 rounded-lg object-cover border border-gray-700">Searched face</div>`
+        : '';
+    if (!list.length) return queryHtml + '<p class="text-sm text-gray-400">No matches.</p>';
+    return (
+        queryHtml +
+        `
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            ${list
+                .map(
+                    (f) => `
+                <div class="bg-gray-900 rounded-lg border border-gray-800 overflow-hidden">
+                    ${faceImageHtml(safeUrl(f.image_url), f.name, 'w-full h-32', 'object-cover bg-gray-800')}
+                    <div class="p-2 text-xs space-y-0.5">
+                        <div class="font-semibold text-white truncate">${escapeHtml(f.name || 'Match')}</div>
+                        ${f.similarity_rate ? `<div class="text-emerald-400">${escapeHtml(f.similarity_rate)}% similar</div>` : ''}
+                        ${f.city ? `<div class="text-gray-400 truncate">${escapeHtml(f.city)}</div>` : ''}
+                        ${f.vk_id ? `<div>${pivotChip('vk', String(f.vk_id), 'vk.com/id' + f.vk_id)}</div>` : ''}
+                    </div>
+                </div>`
+                )
+                .join('')}
+        </div>`
+    );
+}
+
+function renderFunstatUsers(data) {
+    const users = Array.isArray(data) ? data : [data];
+    return users
+        .map(
+            (u) => `
+        <div class="bg-gray-900 rounded-lg p-4 border border-gray-800 flex items-center gap-4">
+            <div class="w-12 h-12 rounded-full bg-gray-800 text-gray-400 flex items-center justify-center shrink-0"><i class="fas ${u.is_bot ? 'fa-robot' : 'fa-user'}"></i></div>
+            <div class="min-w-0">
+                <div class="text-lg font-bold text-white">${u.first_name || u.last_name ? telegramName(u) : 'Unknown'}</div>
+                <div class="text-sm text-gray-400">${u.username ? `${pivotText('telegram_username', u.username, '@' + u.username)} ${link(`https://t.me/${encodeURIComponent(u.username)}`, '↗')} · ` : ''}<span class="font-mono">ID ${pivotText('telegram_id', u.id)}</span></div>
+            </div>
+        </div>`
+        )
+        .join('');
+}
+
+function renderFunstatGroups(data) {
+    const groups = Array.isArray(data) ? data : [];
+    return renderTable(
+        groups.map((g) => ({
+            title: g.chat && g.chat.title,
+            username: g.chat && g.chat.username,
+            id: g.chat && g.chat.id,
+            messages: g.messages_count,
+            admin: g.is_admin,
+            last_message: g.last_message,
+        }))
+    );
+}
+
+function renderTmeProfile(p) {
+    if (!p || !p.exists) return '<p class="text-gray-500 text-sm">No public t.me profile for this username.</p>';
+    return `
+        <div class="flex items-start gap-4">
+            ${p.avatar_url ? `<img src="${escapeAttr(p.avatar_url)}" alt="Avatar" data-image-view="" data-image-title="${escapeAttr(p.name || 'Avatar')}" class="w-20 h-20 rounded-full object-cover border border-gray-700">` : ''}
+            <div class="min-w-0 text-sm space-y-1">
+                <div class="text-lg font-semibold text-white">${escapeHtml(p.name || '')}</div>
+                <div>${pivotChip('telegram_username', p.username, '@' + p.username)}</div>
+                ${p.bio ? `<div class="text-gray-300 whitespace-pre-wrap break-words">${pivotInText(p.bio)}</div>` : ''}
+                ${link(p.link)}
+            </div>
+        </div>`;
+}
+
+function renderFunstatMessages(messages) {
+    messages = messages || [];
+    if (!messages.length) return '<p class="text-sm text-gray-400">No messages.</p>';
+    const limit = 300;
+    return `
+        <div class="space-y-2 max-h-[36rem] overflow-y-auto pr-1">
+            <span class="text-sm font-semibold text-gray-300">${messages.length} message${messages.length === 1 ? '' : 's'}</span>
+            ${messages
+                .slice(0, limit)
+                .map(
+                    (m) => `
+                <div class="bg-gray-900 p-3 rounded-lg border border-gray-800">
+                    <div class="flex justify-between gap-3 text-xs text-gray-500 mb-1">
+                        <span class="text-purple-300 truncate">${escapeHtml((m.group && m.group.title) || 'Unknown chat')}</span>
+                        <span class="shrink-0">${escapeHtml(m.date ? fmtDateTime(m.date, true) : '')}</span>
+                    </div>
+                    <div class="text-sm text-gray-200 whitespace-pre-wrap break-words">${m.text ? pivotInText(m.text) : '<i class="text-gray-500">media / no text</i>'}</div>
+                </div>`
+                )
+                .join('')}
+            ${messages.length > limit ? `<p class="text-xs text-gray-500">Showing ${limit} of ${messages.length} - open in module to browse all.</p>` : ''}
+        </div>`;
+}
+
+function renderFunstatTextSearch(data) {
+    const results = (data && (data.results || data.data)) || [];
+    if (!results.length) return renderValue(data);
+    return renderFunstatMessages(results.map((r) => ({ ...r, group: r.group, text: r.text })));
+}
+
+registerActions({ mailboxIconFailed, imageLoadFailed });

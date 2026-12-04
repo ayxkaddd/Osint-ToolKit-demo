@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+    <script src="/Osint-ToolKit-demo/demo/config.js"></script>
+    <script src="/Osint-ToolKit-demo/demo/demo.js"></script>
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/demo/demo.css">
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Investigation - OSINT Toolkit</title>
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico" sizes="any">
+    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png">
+    <!-- Fonts and icons are served from here (static/vendor), not a CDN: nothing outside is contacted -->
+    <link href="/Osint-ToolKit-demo/static/vendor/fonts/jetbrains-mono.css" rel="stylesheet">
+    <link href="/Osint-ToolKit-demo/static/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/tailwind.css">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/style.css">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/services/username.css">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/notes.css">
+    
+<link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/investigation_results.css">
+
+</head>
+
+<body
+    class="bg-black text-white font-mono min-h-screen flex flex-col bg-[linear-gradient(rgba(0,0,0,.9),rgba(0,0,0,.9)),repeating-linear-gradient(0deg,transparent,transparent 39px,rgba(71,85,105,.1) 40px),repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(71,85,105,.1) 40px)]">
+    <div class="page-pattern" aria-hidden="true"></div>
+
+    <!-- Header -->
+    <header class="bg-gray-950 border-b border-gray-800 sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto">
+            <nav class="px-6 py-3">
+                <div class="flex items-center justify-between gap-4">
+                    <div class="flex items-center gap-5 min-w-0 flex-1">
+                        <a href="/Osint-ToolKit-demo/dashboard" class="flex items-center space-x-3 shrink-0">
+                            <i class="fas fa-shield-alt text-2xl text-purple-400"></i>
+                            <span class="text-xl font-semibold text-white hidden md:inline">OSINT Toolkit</span>
+                        </a>
+                        <!-- Universal lookup: paste any identifier -->
+                        <form id="globalLookupForm" action="/Osint-ToolKit-demo/lookup" method="get" class="relative flex-1" role="search">
+                            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm"></i>
+                            <input id="globalLookupInput" name="q" type="search" autocomplete="off" aria-label="Look up an identifier"
+                                placeholder="Look up an email, phone, @user, domain, IP…  ( / )"
+                                class="w-full bg-gray-900 border border-gray-700 rounded-lg py-2 pl-9 pr-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500">
+                            <div id="globalLookupMenu" class="hidden absolute left-0 top-full mt-2 w-full min-w-[min(22rem,calc(100vw-2rem))] menu text-sm z-50"></div>
+                        </form>
+                    </div>
+                    <div class="flex items-center gap-5 shrink-0">
+                        <!-- Modules: go to any module from any page (main.js) -->
+                        <div class="relative">
+                            <button id="modulesMenuButton" type="button" title="Modules" aria-label="Modules" aria-haspopup="true" aria-expanded="false"
+                                class="flex items-center gap-2 p-2 -m-2 hover:text-purple-400 transition-colors">
+                                <i class="fas fa-th-large text-lg" aria-hidden="true"></i>
+                            </button>
+                            <div id="modulesMenu"
+                                class="absolute right-0 mt-3 w-72 max-h-[70vh] overflow-y-auto custom-scrollbar menu hidden z-50 py-1 text-sm"></div>
+                        </div>
+
+                        <!-- Investigations Dropdown -->
+                        <div class="relative">
+                            <button id="investigationsDropdown" type="button" data-click="toggleInvestigationsDropdown"
+                                aria-haspopup="true"
+                                class="flex items-center space-x-2 hover:text-purple-400 transition-colors bg-gray-800/50 px-3 py-2 rounded-lg max-w-xs">
+                                <i class="fas fa-folder-open text-lg" aria-hidden="true"></i>
+                                <span id="currentInvestigationName" class="truncate">No investigation</span>
+                                <i class="fas fa-chevron-down text-sm transition-transform duration-200"
+                                    id="dropdownIcon"></i>
+                            </button>
+                            <script src="/Osint-ToolKit-demo/static/js/investigation_name.js"></script>
+
+                            <!-- Dropdown Menu -->
+                            <div id="investigationsDropdownMenu"
+                                class="absolute right-0 mt-2 w-80 menu hidden z-50">
+                                <div class="p-3 border-b border-gray-700">
+                                    <button data-click="openCreateInvestigationModal"
+                                        class="w-full flex items-center gap-2 text-left hover:bg-gray-800 px-3 py-2 rounded-md transition-colors text-purple-300 hover:text-white">
+                                        <i class="fas fa-plus"></i>
+                                        <span>New investigation</span>
+                                    </button>
+                                </div>
+
+                                <div class="max-h-72 overflow-y-auto custom-scrollbar" id="investigationsList">
+                                    <div class="p-3 text-center text-gray-500 text-sm">
+                                        <i class="fas fa-spinner fa-spin"></i>
+                                        <span class="ml-2">Loading investigations…</span>
+                                    </div>
+                                </div>
+                                <a href="/Osint-ToolKit-demo/investigations"
+                                    class="block border-t border-gray-700 px-4 py-2.5 text-sm text-gray-400 hover:text-white hover:bg-gray-800 rounded-b-lg">
+                                    <i class="fas fa-th-large mr-2"></i>Manage investigations
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Background lookups -->
+                        <div class="relative">
+                            <button id="jobsTrayButton" type="button" title="Background lookups" aria-label="Background lookups"
+                                class="relative flex items-center p-2 -m-2 hover:text-purple-400 transition-colors">
+                                <i class="fas fa-tasks text-lg" aria-hidden="true"></i>
+                                <span id="jobsTrayCount" class="history-count hidden">0</span>
+                            </button>
+                            <div id="jobsTrayMenu"
+                                class="absolute right-0 mt-3 w-96 menu hidden z-50">
+                                <div class="px-4 py-2.5 border-b border-gray-700 text-sm font-semibold flex justify-between">
+                                    <span>Background lookups</span>
+                                    <a href="/Osint-ToolKit-demo/lookup" class="text-purple-300 hover:text-white font-normal">New lookup</a>
+                                </div>
+                                <div id="jobsTrayList" class="max-h-96 overflow-y-auto custom-scrollbar text-sm">
+                                    <div class="p-4 text-center text-gray-500">No lookups yet</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Added quick notes button -->
+                        <button type="button" data-click="toggleNoteSidebar" title="Quick notes (Ctrl+K)" aria-label="Quick notes"
+                            class="flex items-center space-x-2 p-2 -m-2 hover:text-purple-400 transition-colors">
+                            <i class="fas fa-sticky-note text-lg" aria-hidden="true"></i>
+                            <span class="hidden lg:inline">Notes</span>
+                        </button>
+
+                        <!-- Plugins, settings, updates, log out (main.js) -->
+                        <button id="moreMenuButton" type="button" title="Plugins, settings, log out" aria-label="More" aria-haspopup="menu"
+                            class="flex items-center p-2 -m-2 hover:text-purple-400 transition-colors">
+                            <i class="fas fa-ellipsis-v text-lg w-4 text-center" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow">
+        <!-- Module pages without an investigation selected: results are shown but not kept (main.js) -->
+        <div id="notSavedBanner" class="hidden max-w-6xl mx-auto px-6 mt-4" role="status">
+            <div class="bg-yellow-900/30 border border-yellow-700/60 rounded-lg px-4 py-3 flex items-center justify-between gap-3 text-sm">
+                <span class="text-yellow-100"><i class="fas fa-exclamation-triangle mr-2" aria-hidden="true"></i>No investigation is selected, so what you look up here is shown but not saved.</span>
+                <button type="button" data-click="openCreateInvestigationModal" class="bg-yellow-700/60 hover:bg-yellow-600/60 px-3 py-1.5 rounded shrink-0">New investigation</button>
+            </div>
+        </div>
+        
+<div class="page max-w-6xl">
+    <div class="mb-8">
+        <a href="/Osint-ToolKit-demo/investigations" class="text-gray-400 hover:text-white mb-4 inline-flex items-center text-sm">
+            <i class="fas fa-arrow-left w-4 mr-2 text-[14px] text-center" aria-hidden="true"></i>
+            All investigations
+        </a>
+
+        <div id="investigationHeader" class="bg-gray-900 border border-gray-800 rounded-lg p-6 mt-3 hidden"></div>
+        <div id="headerSkeleton" class="bg-gray-900 border border-gray-800 rounded-lg p-6 mt-3 animate-pulse">
+            <div class="flex items-start space-x-6">
+                <div class="w-20 h-20 bg-gray-800 rounded-lg"></div>
+                <div class="flex-1">
+                    <div class="h-7 bg-gray-800 rounded w-1/3 mb-4"></div>
+                    <div class="h-4 bg-gray-800 rounded w-1/2 mb-2"></div>
+                    <div class="h-4 bg-gray-800 rounded w-1/4"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex gap-1 border-b border-gray-800 mb-5 scroll-mt-20" role="tablist">
+        <button type="button" data-tab="timeline" class="inv-tab active" title="Lookups and added results, in the order they were made">
+            <i class="fas fa-layer-group mr-2"></i>Results <span id="resultsCountBadge" class="ml-1 text-xs text-gray-400"></span>
+        </button>
+        <button type="button" data-tab="events" class="inv-tab" title="Dates found inside the results: accounts created, domains registered, leaks, messages">
+            <i class="fas fa-stream mr-2"></i>Timeline <span id="eventsCountBadge" class="ml-1 text-xs text-gray-400"></span>
+        </button>
+        <button type="button" data-tab="entities" class="inv-tab">
+            <i class="fas fa-fingerprint mr-2"></i>Identifiers <span id="entitiesCountBadge" class="ml-1 text-xs text-gray-400"></span>
+        </button>
+        <button type="button" data-tab="graph" class="inv-tab" title="The identifiers and the lookups that connect them, as a map">
+            <i class="fas fa-project-diagram mr-2"></i>Graph
+        </button>
+    </div>
+
+    <div id="timelinePanel" class="space-y-3">
+        <div class="flex flex-col md:flex-row items-start md:items-center justify-end gap-2 mb-2">
+            <button type="button" data-click="openManualModal" title="Add a screenshot, file or text found outside the toolkit"
+                class="md:mr-auto px-3 py-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg text-sm flex items-center gap-1.5">
+                <i class="fas fa-upload w-4 text-[14px] text-center" aria-hidden="true"></i>Add manually</button>
+            <div class="flex items-center gap-2 w-full md:w-auto flex-wrap">
+                <div class="relative flex-1 md:w-64">
+                    <input type="search" id="timelineSearchInput" placeholder="Filter by target, module, summary..."
+                        class="w-full bg-gray-900 border border-gray-700 rounded-lg py-2 pl-9 pr-3 text-white text-sm placeholder-gray-500 focus:outline-none focus:border-purple-500">
+                    <div class="absolute inset-y-0 left-3 flex items-center pointer-events-none text-gray-500">
+                        <i class="fas fa-magnifying-glass w-4 text-[14px] text-center" aria-hidden="true"></i>
+                    </div>
+                </div>
+                <select id="moduleFilterSelect" class="bg-gray-900 border border-gray-700 rounded-lg py-2 px-3 text-white text-sm focus:outline-none focus:border-purple-500">
+                    <option value="all">All modules</option>
+                </select>
+                <select id="triageFilterSelect" class="bg-gray-900 border border-gray-700 rounded-lg py-2 px-3 text-white text-sm focus:outline-none focus:border-purple-500">
+                    <option value="all">Any assessment</option>
+                    <option value="marked">Confirmed or important</option>
+                    <option value="confirmed">Confirmed</option>
+                    <option value="important">Important</option>
+                    <option value="untriaged">Not assessed</option>
+                    <option value="hide_fp">Hide false positives</option>
+                </select>
+                <select id="sortSelect" class="bg-gray-900 border border-gray-700 rounded-lg py-2 px-3 text-white text-sm focus:outline-none focus:border-purple-500">
+                    <option value="newest">Newest first</option>
+                    <option value="oldest">Oldest first</option>
+                </select>
+            </div>
+        </div>
+
+        <div id="bulkBar" class="hidden sticky top-16 z-30 bg-gray-900 border border-gray-800 rounded-lg px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label class="flex items-center gap-3 text-sm text-gray-400 cursor-pointer select-none">
+                <input type="checkbox" id="bulkSelectAll" class="pick-box">
+                <span id="bulkCount">Select all</span>
+            </label>
+            <div id="bulkActions" class="hidden flex flex-wrap items-center gap-2 ml-auto">
+                <span class="text-xs text-gray-500 mr-1">Assessment</span>
+                <button type="button" data-bulk-triage="confirmed" class="px-2.5 py-1 rounded-lg border border-gray-700 text-xs text-gray-400 hover:text-white hover:border-gray-500"><i class="fas fa-check-circle mr-1"></i>Confirmed</button>
+                <button type="button" data-bulk-triage="important" class="px-2.5 py-1 rounded-lg border border-gray-700 text-xs text-gray-400 hover:text-white hover:border-gray-500"><i class="fas fa-star mr-1"></i>Important</button>
+                <button type="button" data-bulk-triage="false_positive" class="px-2.5 py-1 rounded-lg border border-gray-700 text-xs text-gray-400 hover:text-white hover:border-gray-500"><i class="fas fa-times-circle mr-1"></i>False positive</button>
+                <button type="button" data-bulk-triage="" class="px-2.5 py-1 rounded-lg border border-gray-700 text-xs text-gray-400 hover:text-white hover:border-gray-500">Clear</button>
+                <span class="w-px h-5 bg-gray-800 mx-1"></span>
+                <button type="button" id="bulkMove" class="px-2.5 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-300 text-xs flex items-center gap-1.5"><i class="fas fa-file-import w-3.5 text-[12px] text-center" aria-hidden="true"></i>Move</button>
+                <button type="button" id="bulkDelete" class="px-2.5 py-1.5 rounded-lg bg-gray-800 hover:bg-red-900/60 border border-gray-700 hover:border-red-700 text-gray-300 text-xs flex items-center gap-1.5"><i class="fas fa-trash-can w-3.5 text-[12px] text-center" aria-hidden="true"></i>Delete</button>
+            </div>
+        </div>
+
+        <div id="resultsContainer" class="space-y-2"></div>
+
+        <div id="loadingResults" class="text-center py-12">
+            <p class="text-gray-400"><i class="fas fa-spinner fa-spin mr-2"></i>Loading results…</p>
+        </div>
+
+        <div id="noResults" class="card hidden">
+            <h3 id="noResultsTitle" class="font-semibold text-white">No results yet</h3>
+            <p class="text-gray-400 text-sm mt-1 mb-4">While this investigation is selected (shown in the header), every lookup is saved here.</p>
+            <div class="flex flex-wrap gap-2">
+                <a href="/Osint-ToolKit-demo/lookup" class="btn-primary !py-2 !px-4 text-sm">Look something up</a>
+                <button type="button" data-click="openManualModal" class="btn-secondary">Add manually</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="eventsPanel" class="hidden">
+        <p class="text-sm text-gray-400 mb-4">When things happened, from the dates inside the results: accounts created, domains
+            registered or changed, logins leaked, names changed, messages posted. Many dates from one list (all messages of a chat) are shown as one row.</p>
+        <div class="flex flex-wrap gap-2 mb-4">
+            <input type="search" id="eventSearchInput" placeholder="Filter by site, name, module..."
+                class="flex-1 min-w-[12rem] bg-gray-900 border border-gray-700 rounded-lg py-2 px-3 text-white text-sm focus:outline-none focus:border-purple-500">
+            <select id="eventModuleSelect" class="bg-gray-900 border border-gray-700 rounded-lg py-2 px-3 text-white text-sm focus:outline-none focus:border-purple-500">
+                <option value="all">All modules</option>
+            </select>
+            <select id="eventSortSelect" class="bg-gray-900 border border-gray-700 rounded-lg py-2 px-3 text-white text-sm focus:outline-none focus:border-purple-500">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+            </select>
+        </div>
+        <div id="eventsList" class="space-y-1.5"></div>
+    </div>
+
+    <div id="entitiesPanel" class="hidden">
+        <p class="text-sm text-gray-400 mb-4">Every identifier looked up or found in this case. Click one to look it up with another module;
+            mark what matters - confirmed and important identifiers lead the report.</p>
+        <div class="flex flex-wrap gap-2 mb-3" id="entityTypeFacets"></div>
+        <div class="flex flex-wrap gap-2 mb-4">
+            <input type="search" id="entitySearchInput" placeholder="Filter identifiers or notes…"
+                class="flex-1 min-w-[12rem] bg-gray-900 border border-gray-700 rounded-lg py-2 px-3 text-white text-sm focus:outline-none focus:border-purple-500">
+            <select id="entityStatusSelect" class="bg-gray-900 border border-gray-700 rounded-lg py-2 px-3 text-white text-sm">
+                <option value="">Any assessment</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="important">Important</option>
+                <option value="untriaged">Not assessed</option>
+                <option value="false_positive">False positives</option>
+            </select>
+        </div>
+        <div id="entitiesList" class="space-y-1.5"></div>
+        <div class="text-center mt-4"><button type="button" id="entitiesMore" class="hidden text-sm text-purple-300 hover:text-white">Show more</button></div>
+    </div>
+</div>
+
+<div id="graphPanel" class="hidden px-4 md:px-6 pb-6">
+    <div id="graphRoot" class="graph-root relative h-[600px] rounded-lg border border-gray-800 overflow-hidden"></div>
+</div>
+
+<!-- Add Manually Modal -->
+<div id="manualModal" class="modal fixed inset-0 bg-black/70 hidden items-center justify-center z-50"
+    data-click="closeManualModal" data-backdrop>
+    <div class="modal-panel bg-gray-900 rounded-lg p-6 max-w-2xl w-full mx-4 border border-gray-800 max-h-[92vh] overflow-y-auto custom-scrollbar">
+        <div class="flex justify-between items-center mb-1">
+            <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                <i class="fas fa-upload w-5 text-purple-400 text-[17px] text-center" aria-hidden="true"></i> <span id="manualModalTitle">Add manually</span>
+            </h2>
+            <button type="button" data-click="closeManualModal" class="text-gray-400 hover:text-white">
+                <i class="fas fa-xmark w-6 text-[20px] text-center" aria-hidden="true"></i>
+            </button>
+        </div>
+        <p class="text-sm text-gray-400 mb-5">For what you found outside the toolkit: a site without an API, a Telegram bot, a leak, a page.
+            Add screenshots or files, paste text, list the identifiers - they become clickable and searchable like any other result.</p>
+        <form data-submit="submitManualModal" class="space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="md:col-span-2">
+                    <label for="manualTitle" class="block text-sm text-gray-300 mb-1">Title</label>
+                    <input type="text" id="manualTitle" required maxlength="200" placeholder="e.g. Search on leakcheck site, answer from @SomeBot"
+                        class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500">
+                </div>
+                <div>
+                    <label for="manualSource" class="block text-sm text-gray-300 mb-1">Source <span class="text-gray-500">(optional)</span></label>
+                    <input type="text" id="manualSource" maxlength="200" placeholder="Site, bot or tool"
+                        class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500">
+                </div>
+                <div>
+                    <label for="manualDate" class="block text-sm text-gray-300 mb-1">When it happened <span class="text-gray-500">(optional)</span></label>
+                    <input type="text" id="manualDate" maxlength="40" placeholder="YYYY-MM-DD - shown on the Timeline"
+                        class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500">
+                </div>
+                <div class="md:col-span-2">
+                    <label for="manualUrl" class="block text-sm text-gray-300 mb-1">Link <span class="text-gray-500">(optional)</span></label>
+                    <input type="url" id="manualUrl" maxlength="2000" placeholder="https://..."
+                        class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500">
+                </div>
+            </div>
+            <div>
+                <label for="manualText" class="block text-sm text-gray-300 mb-1">Text <span class="text-gray-500">(optional - pasted JSON is kept as data)</span></label>
+                <textarea id="manualText" rows="5" placeholder="Paste what the site or bot showed"
+                    class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm font-mono focus:outline-none focus:border-purple-500"></textarea>
+            </div>
+            <div>
+                <label for="manualIdentifiers" class="block text-sm text-gray-300 mb-1">Identifiers <span class="text-gray-500">(optional, one per line)</span></label>
+                <textarea id="manualIdentifiers" rows="3" placeholder="someone@mail.com&#10;+14155552671&#10;username&#10;John Smith"
+                    class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm font-mono focus:outline-none focus:border-purple-500"></textarea>
+                <p class="text-xs text-gray-500 mt-1">Emails, phone numbers and names in the text and in text files are found anyway, also in lines like "Телефон: 067 123 45 67" or "ПІБ: ...". Tables (.csv) are read by their column names.</p>
+            </div>
+            <div>
+                <span class="block text-sm text-gray-300 mb-1">Files <span class="text-gray-500">(optional, up to 20, 50 MB each)</span></span>
+                <label id="manualDrop" class="flex flex-col items-center justify-center gap-1 border border-dashed border-gray-700 hover:border-purple-500 rounded-lg px-3 py-5 text-sm text-gray-400 cursor-pointer text-center">
+                    <i class="fas fa-image w-6 text-purple-400 text-[20px] text-center" aria-hidden="true"></i>
+                    <span>Drop files here, paste a screenshot (Ctrl+V) or click to choose</span>
+                    <input type="file" id="manualFiles" multiple class="hidden">
+                </label>
+                <div id="manualFileList" class="mt-2 space-y-1"></div>
+            </div>
+            <div class="flex justify-end gap-3 pt-4 border-t border-gray-800">
+                <button type="button" data-click="closeManualModal"
+                    class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg">Cancel</button>
+                <button type="submit" id="manualSubmit"
+                    class="px-5 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-medium rounded-lg">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Move Results Modal -->
+<div id="moveResultsModal" class="modal fixed inset-0 bg-black/70 hidden items-center justify-center z-50"
+    data-click="closeMoveModal" data-backdrop>
+    <div class="modal-panel bg-gray-900 rounded-lg p-6 max-w-lg w-full mx-4 border border-gray-800">
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                <i class="fas fa-file-import w-5 text-purple-400 text-[17px] text-center" aria-hidden="true"></i> <span id="moveModalTitle">Move result</span>
+            </h2>
+            <button type="button" data-click="closeMoveModal" class="text-gray-400 hover:text-white">
+                <i class="fas fa-xmark w-6 text-[20px] text-center" aria-hidden="true"></i>
+            </button>
+        </div>
+        <form data-submit="submitMoveModal" class="space-y-4">
+            <div>
+                <label for="moveModalTarget" class="block text-sm text-gray-300 mb-1">Move to</label>
+                <select id="moveModalTarget" required
+                    class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white"></select>
+                <p id="moveModalEmpty" class="hidden text-sm text-gray-400 mt-2">There is no other investigation yet. <a href="/Osint-ToolKit-demo/investigations" class="text-purple-300 hover:underline">Create one</a> first.</p>
+            </div>
+            <p id="moveModalWarning" class="hidden text-xs text-amber-200/80 whitespace-pre-line"></p>
+            <div class="flex justify-end gap-3">
+                <button type="button" data-click="closeMoveModal"
+                    class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg">Cancel</button>
+                <button type="submit" id="moveModalSubmit"
+                    class="px-5 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-medium rounded-lg">Move</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Modal -->
+<div id="editInvestigationModal" class="modal fixed inset-0 bg-black/70 hidden items-center justify-center z-50"
+    data-click="closeEditModal" data-backdrop>
+    <div class="modal-panel bg-gray-900 rounded-lg p-6 max-w-lg w-full mx-4 border border-gray-800">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                <i class="fas fa-pencil w-5 text-purple-400 text-[17px] text-center" aria-hidden="true"></i> Edit investigation
+            </h2>
+            <button type="button" data-click="closeEditModal" class="text-gray-400 hover:text-white">
+                <i class="fas fa-xmark w-6 text-[20px] text-center" aria-hidden="true"></i>
+            </button>
+        </div>
+        <form id="editInvForm" data-submit="submitEditModal" class="space-y-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-300 mb-1" for="editModalName">Name</label>
+                <input type="text" id="editModalName" required maxlength="120"
+                    class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-purple-500">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-300 mb-1" for="editModalDescription">Description</label>
+                <textarea id="editModalDescription" rows="3"
+                    class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-purple-500"></textarea>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1" for="editModalStatus">Status</label>
+                    <select id="editModalStatus"
+                        class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-purple-500">
+                        <option value="active">Active</option>
+                        <option value="completed">Completed</option>
+                        <option value="archived">Archived</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1" for="editModalPicture">Picture</label>
+                    <input type="file" id="editModalPicture" accept="image/*"
+                        class="w-full text-sm text-gray-400 file:mr-2 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-gray-700 file:text-white">
+                    <label class="flex items-center gap-2 text-xs text-gray-400 mt-2">
+                        <input type="checkbox" id="editModalRemovePicture" class="pick-box"> Remove current picture
+                    </label>
+                </div>
+            </div>
+            <div class="flex justify-end gap-3 pt-4 border-t border-gray-800">
+                <button type="button" data-click="closeEditModal"
+                    class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg">Cancel</button>
+                <button type="submit"
+                    class="px-5 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-medium rounded-lg">Save changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+    </main>
+
+    <!-- Notes sidebar (static/js/notes.js) -->
+    <div id="noteSidebarBackdrop"
+         class="fixed inset-0 bg-black/50 hidden z-40 transition duration-300 opacity-0"
+         data-click="closeNoteSidebar">
+    </div>
+
+    <div id="noteSidebar"
+        class="fixed top-0 right-0 h-full w-full md:w-[560px] bg-gray-900 border-l border-gray-800 shadow-lg shadow-black/40 z-50 transform translate-x-full transition-transform duration-300">
+        <div class="h-full flex flex-col">
+            <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-gray-800">
+                <div class="flex items-center gap-3 min-w-0">
+                    <i class="fas fa-sticky-note text-purple-400 text-lg"></i>
+                    <h2 class="text-lg font-bold">Notes</h2>
+                    <span id="noteSaveStatus" class="text-xs text-gray-500 truncate"></span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-click="newSidebarNote" title="New note" aria-label="New note"
+                        class="p-2 rounded text-gray-400 hover:text-white hover:bg-white/5"><i class="fas fa-plus"></i></button>
+                    <a id="noteFullPageLink" href="#" title="Open all notes" aria-label="Open all notes"
+                        class="p-2 rounded text-gray-400 hover:text-white hover:bg-white/5"><i class="fas fa-up-right-from-square"></i></a>
+                    <button type="button" data-click="closeNoteSidebar" title="Close (Esc)" aria-label="Close notes"
+                        class="p-2 rounded text-gray-400 hover:text-white hover:bg-white/5"><i class="fas fa-times"></i></button>
+                </div>
+            </div>
+
+            <div id="noteEditorHost" class="note-editor flex-1 min-h-0"></div>
+
+            <div class="border-t border-gray-800 bg-gray-900/50 px-3 pt-2 pb-3">
+                <div class="flex items-center justify-between mb-2 text-xs text-gray-500">
+                    <span><i class="fas fa-bookmark mr-1.5"></i>Notes in this investigation</span>
+                    <span title="[[ links a note, result or identifier, ![[ attaches a snapshot, Ctrl+B / Ctrl+I bold and italic">[[ link · ![[ attach</span>
+                </div>
+                <div id="savedNotesList" class="space-y-1 max-h-40 overflow-auto custom-scrollbar">
+                    <div class="text-xs text-gray-500 text-center py-2">No notes yet</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create investigation Modal -->
+    <div id="createInvestigationModal"
+        class="modal fixed inset-0 bg-black/70 hidden items-center justify-center z-50"
+        data-click="closeCreateInvestigationModal" data-backdrop>
+        <div class="modal-panel bg-gray-900 border border-gray-700 rounded-lg p-6 max-w-md w-full mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">New investigation</h2>
+                <button type="button" data-click="closeCreateInvestigationModal" aria-label="Close"
+                    class="text-gray-400 hover:text-white transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form id="createInvestigationForm" class="space-y-4">
+                <div>
+                    <label for="investigationName" class="block text-sm font-medium text-gray-400 mb-2">Investigation name</label>
+                    <input type="text" id="investigationName" required maxlength="120"
+                        class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:border-purple-500"
+                        placeholder="Enter investigation name">
+                </div>
+                <div>
+                    <label for="investigationDescription" class="block text-sm font-medium text-gray-400 mb-2">Description</label>
+                    <textarea id="investigationDescription"
+                        class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:border-purple-500 h-24"
+                        placeholder="Describe your investigation purpose"></textarea>
+                </div>
+                <div>
+                    <label for="investigationPicture" class="block text-sm font-medium text-gray-400 mb-2">Picture (Optional)</label>
+                    <input type="file" id="investigationPicture" accept="image/*"
+                        class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:border-purple-500">
+                </div>
+                <div class="flex justify-end space-x-3 mt-6">
+                    <button type="button" data-click="closeCreateInvestigationModal"
+                        class="px-4 py-2 bg-gray-700 text-white rounded hover:bg-gray-600 transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                        class="px-4 py-2 bg-purple-500 text-white rounded hover:bg-purple-600 transition-colors">
+                        Create investigation
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Update Modal -->
+    <div id="updateModal"
+        class="modal fixed inset-0 bg-black/70 hidden items-center justify-center z-50"
+        data-click="closeUpdateModal" data-backdrop>
+        <div class="modal-panel bg-gray-900 border border-gray-700 rounded-lg p-6 max-w-md w-full mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">Update available</h2>
+                <button type="button" data-click="closeUpdateModal" aria-label="Close" class="text-gray-400 hover:text-white transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="space-y-4">
+                <div class="flex items-center space-x-4">
+                    <img id="updateAuthorAvatar" class="w-12 h-12 rounded-full" src="/Osint-ToolKit-demo/static/avatar_placeholder.png" alt="Author avatar">
+                    <div>
+                        <h3 id="updateAuthorName" class="font-semibold"></h3>
+                        <p id="updateDate" class="text-sm text-gray-400"></p>
+                    </div>
+                </div>
+                <div class="border-t border-gray-700 pt-4">
+                    <div class="flex items-start gap-1">
+                        <p id="updateMessage" class="text-gray-300"></p>
+                        <div id="descriptionContainer" class="hidden">
+                            <button id="toggleDescription" class="text-sm text-gray-500 hover:text-gray-400">
+                                <i class="fas fa-chevron-down transition-transform duration-200"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <p id="updateDescription" class="mt-2 text-gray-500 text-sm hidden"></p>
+                </div>
+                <div class="bg-gray-800 rounded-lg p-4 space-y-3">
+                    <div class="flex items-center justify-between text-sm">
+                        <span class="text-gray-400">Commit:</span>
+                        <a id="updateCommitUrl" href="#" target="_blank" class="text-blue-400 hover:text-blue-300">
+                            <span id="updateCommitHash"></span>
+                            <i class="fas fa-external-link-alt ml-2"></i>
+                        </a>
+                    </div>
+                    <div class="border-t border-gray-700 pt-3">
+                        <div class="flex items-center justify-between text-sm mb-2">
+                            <span class="text-gray-400">Changes:</span>
+                            <span id="updateTotalChanges" class="text-gray-300"></span>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="flex items-center text-sm">
+                                <span class="text-green-400 w-20">
+                                    <i class="fas fa-plus mr-2"></i>Added
+                                </span>
+                                <div class="flex-1 mx-2">
+                                    <div class="h-2 rounded-full bg-gray-700">
+                                        <div id="updateAdditionsBar"
+                                            class="h-2 rounded-full bg-green-400 transition duration-500"></div>
+                                    </div>
+                                </div>
+                                <span id="updateAdditions" class="text-green-400 w-10 text-right"></span>
+                            </div>
+                            <div class="flex items-center text-sm">
+                                <span class="text-red-400 w-20">
+                                    <i class="fas fa-minus mr-2"></i>Removed
+                                </span>
+                                <div class="flex-1 mx-2">
+                                    <div class="h-2 rounded-full bg-gray-700">
+                                        <div id="updateDeletionsBar"
+                                            class="h-2 rounded-full bg-red-400 transition duration-500"></div>
+                                    </div>
+                                </div>
+                                <span id="updateDeletions" class="text-red-400 w-10 text-right"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- main.js is a module (deferred); the scripts after it are deferred too, so they run
+         in this order once the page is parsed, after main.js has set the shared globals -->
+    <script type="module" src="/Osint-ToolKit-demo/static/js/main.js"></script>
+    <!-- Shared by result views and notes (snapshots of results render like the investigation page) -->
+    <script defer src="/Osint-ToolKit-demo/static/js/masonry.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/oi_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/ghunt_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/result_renderers.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/plugin_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/api/plugins/client.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/notes.js"></script>
+    
+<script type="application/json" id="investigationId">"7d1c2a4e-5b6f-4c3d-9e8a-1f2b3c4d5e6f"</script>
+<script defer src="/Osint-ToolKit-demo/static/js/investigation_results.js"></script>
+<script defer src="/Osint-ToolKit-demo/static/vendor/cytoscape/cytoscape.min.js"></script>
+<script defer src="/Osint-ToolKit-demo/static/vendor/d3-hierarchy/d3-hierarchy.min.js"></script>
+<script defer src="/Osint-ToolKit-demo/static/vendor/cytoscape-fcose/layout-base.js"></script>
+<script defer src="/Osint-ToolKit-demo/static/vendor/cytoscape-fcose/cose-base.js"></script>
+<script defer src="/Osint-ToolKit-demo/static/vendor/cytoscape-fcose/cytoscape-fcose.js"></script>
+<script type="module" src="/Osint-ToolKit-demo/static/js/graph/index.js"></script>
+
+    
+</body>
+
+</html>

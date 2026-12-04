@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+    <script src="/Osint-ToolKit-demo/demo/config.js"></script>
+    <script src="/Osint-ToolKit-demo/demo/demo.js"></script>
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/demo/demo.css">
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - OSINT Toolkit</title>
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico" sizes="any">
+    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png">
+    <!-- Fonts and icons are served from here (static/vendor), not a CDN: nothing outside is contacted -->
+    <link href="/Osint-ToolKit-demo/static/vendor/fonts/jetbrains-mono.css" rel="stylesheet">
+    <link href="/Osint-ToolKit-demo/static/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/tailwind.css">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/style.css">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/services/username.css">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/notes.css">
+    
+
+</head>
+
+<body
+    class="bg-black text-white font-mono min-h-screen flex flex-col bg-[linear-gradient(rgba(0,0,0,.9),rgba(0,0,0,.9)),repeating-linear-gradient(0deg,transparent,transparent 39px,rgba(71,85,105,.1) 40px),repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(71,85,105,.1) 40px)]">
+    <div class="page-pattern" aria-hidden="true"></div>
+
+    <!-- Header -->
+    <header class="bg-gray-950 border-b border-gray-800 sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto">
+            <nav class="px-6 py-3">
+                <div class="flex items-center justify-between gap-4">
+                    <div class="flex items-center gap-5 min-w-0 flex-1">
+                        <a href="/Osint-ToolKit-demo/dashboard" class="flex items-center space-x-3 shrink-0">
+                            <i class="fas fa-shield-alt text-2xl text-purple-400"></i>
+                            <span class="text-xl font-semibold text-white hidden md:inline">OSINT Toolkit</span>
+                        </a>
+                        <!-- Universal lookup: paste any identifier -->
+                        <form id="globalLookupForm" action="/Osint-ToolKit-demo/lookup" method="get" class="relative flex-1" role="search">
+                            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm"></i>
+                            <input id="globalLookupInput" name="q" type="search" autocomplete="off" aria-label="Look up an identifier"
+                                placeholder="Look up an email, phone, @user, domain, IP…  ( / )"
+                                class="w-full bg-gray-900 border border-gray-700 rounded-lg py-2 pl-9 pr-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500">
+                            <div id="globalLookupMenu" class="hidden absolute left-0 top-full mt-2 w-full min-w-[min(22rem,calc(100vw-2rem))] menu text-sm z-50"></div>
+                        </form>
+                    </div>
+                    <div class="flex items-center gap-5 shrink-0">
+                        <!-- Modules: go to any module from any page (main.js) -->
+                        <div class="relative">
+                            <button id="modulesMenuButton" type="button" title="Modules" aria-label="Modules" aria-haspopup="true" aria-expanded="false"
+                                class="flex items-center gap-2 p-2 -m-2 hover:text-purple-400 transition-colors">
+                                <i class="fas fa-th-large text-lg" aria-hidden="true"></i>
+                            </button>
+                            <div id="modulesMenu"
+                                class="absolute right-0 mt-3 w-72 max-h-[70vh] overflow-y-auto custom-scrollbar menu hidden z-50 py-1 text-sm"></div>
+                        </div>
+
+                        <!-- Investigations Dropdown -->
+                        <div class="relative">
+                            <button id="investigationsDropdown" type="button" data-click="toggleInvestigationsDropdown"
+                                aria-haspopup="true"
+                                class="flex items-center space-x-2 hover:text-purple-400 transition-colors bg-gray-800/50 px-3 py-2 rounded-lg max-w-xs">
+                                <i class="fas fa-folder-open text-lg" aria-hidden="true"></i>
+                                <span id="currentInvestigationName" class="truncate">No investigation</span>
+                                <i class="fas fa-chevron-down text-sm transition-transform duration-200"
+                                    id="dropdownIcon"></i>
+                            </button>
+                            <script src="/Osint-ToolKit-demo/static/js/investigation_name.js"></script>
+
+                            <!-- Dropdown Menu -->
+                            <div id="investigationsDropdownMenu"
+                                class="absolute right-0 mt-2 w-80 menu hidden z-50">
+                                <div class="p-3 border-b border-gray-700">
+                                    <button data-click="openCreateInvestigationModal"
+                                        class="w-full flex items-center gap-2 text-left hover:bg-gray-800 px-3 py-2 rounded-md transition-colors text-purple-300 hover:text-white">
+                                        <i class="fas fa-plus"></i>
+                                        <span>New investigation</span>
+                                    </button>
+                                </div>
+
+                                <div class="max-h-72 overflow-y-auto custom-scrollbar" id="investigationsList">
+                                    <div class="p-3 text-center text-gray-500 text-sm">
+                                        <i class="fas fa-spinner fa-spin"></i>
+                                        <span class="ml-2">Loading investigations…</span>
+                                    </div>
+                                </div>
+                                <a href="/Osint-ToolKit-demo/investigations"
+                                    class="block border-t border-gray-700 px-4 py-2.5 text-sm text-gray-400 hover:text-white hover:bg-gray-800 rounded-b-lg">
+                                    <i class="fas fa-th-large mr-2"></i>Manage investigations
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Background lookups -->
+                        <div class="relative">
+                            <button id="jobsTrayButton" type="button" title="Background lookups" aria-label="Background lookups"
+                                class="relative flex items-center p-2 -m-2 hover:text-purple-400 transition-colors">
+                                <i class="fas fa-tasks text-lg" aria-hidden="true"></i>
+                                <span id="jobsTrayCount" class="history-count hidden">0</span>
+                            </button>
+                            <div id="jobsTrayMenu"
+                                class="absolute right-0 mt-3 w-96 menu hidden z-50">
+                                <div class="px-4 py-2.5 border-b border-gray-700 text-sm font-semibold flex justify-between">
+                                    <span>Background lookups</span>
+                                    <a href="/Osint-ToolKit-demo/lookup" class="text-purple-300 hover:text-white font-normal">New lookup</a>
+                                </div>
+                                <div id="jobsTrayList" class="max-h-96 overflow-y-auto custom-scrollbar text-sm">
+                                    <div class="p-4 text-center text-gray-500">No lookups yet</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Added quick notes button -->
+                        <button type="button" data-click="toggleNoteSidebar" title="Quick notes (Ctrl+K)" aria-label="Quick notes"
+                            class="flex items-center space-x-2 p-2 -m-2 hover:text-purple-400 transition-colors">
+                            <i class="fas fa-sticky-note text-lg" aria-hidden="true"></i>
+                            <span class="hidden lg:inline">Notes</span>
+                        </button>
+
+                        <!-- Plugins, settings, updates, log out (main.js) -->
+                        <button id="moreMenuButton" type="button" title="Plugins, settings, log out" aria-label="More" aria-haspopup="menu"
+                            class="flex items-center p-2 -m-2 hover:text-purple-400 transition-colors">
+                            <i class="fas fa-ellipsis-v text-lg w-4 text-center" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow">
+        <!-- Module pages without an investigation selected: results are shown but not kept (main.js) -->
+        <div id="notSavedBanner" class="hidden max-w-6xl mx-auto px-6 mt-4" role="status">
+            <div class="bg-yellow-900/30 border border-yellow-700/60 rounded-lg px-4 py-3 flex items-center justify-between gap-3 text-sm">
+                <span class="text-yellow-100"><i class="fas fa-exclamation-triangle mr-2" aria-hidden="true"></i>No investigation is selected, so what you look up here is shown but not saved.</span>
+                <button type="button" data-click="openCreateInvestigationModal" class="bg-yellow-700/60 hover:bg-yellow-600/60 px-3 py-1.5 rounded shrink-0">New investigation</button>
+            </div>
+        </div>
+        
+<!-- Content -->
+<div class="page max-w-6xl">
+    <div id="settingsModal"
+        class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+        <div
+            class="card max-w-md w-full mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold" id="settingsTitle">Settings</h2>
+                <button data-click="closeSettings" class="text-gray-400 hover:text-white transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div id="settingsContent" class="space-y-4">
+                <!-- Settings fields will be dynamically inserted here -->
+            </div>
+            <div class="flex justify-end mt-6">
+                <button data-click="saveSettings" class="btn-primary !py-2">
+                    Save
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <h1 class="page-title">OSINT Toolkit</h1>
+    <p class="page-lead">Paste anything into the search box above, or pick a module. Lookups are saved into the active investigation.</p>
+
+    <!-- Active Investigation Banner -->
+    <div id="activeInvestigationBanner" class="mb-8">
+        <!-- Will be dynamically populated by dashboard.js -->
+    </div>
+
+    <div id="loadingState" class="text-center py-12">
+        <p class="text-gray-400"><i class="fas fa-spinner fa-spin mr-2"></i>Loading modules…</p>
+    </div>
+
+    <div id="contentContainer" style="display: none;">
+        <div class="flex items-center justify-between mb-6">
+            <h2 class="text-xl font-semibold text-white">Modules</h2>
+            <a href="/Osint-ToolKit-demo/investigations" class="text-sm text-purple-400 hover:text-purple-300 flex items-center gap-1.5 transition-colors">
+                <i class="fas fa-folder-open"></i> All investigations
+            </a>
+        </div>
+        <div id="modulesList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        </div>
+
+        <div class="mt-12">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+                <h2 class="text-xl font-semibold">External resources <span id="resourcesCount" class="text-sm font-normal text-gray-500"></span></h2>
+                <input type="search" id="resourcesSearch" placeholder="Filter: a site, what it finds, email, domain…" class="field field-sm w-72">
+            </div>
+            <p class="text-sm text-gray-500 mb-4">Other sites worth checking. The ones that can open on an identifier are also offered in its menu (click any identifier).</p>
+            <div id="resourcesFacets" class="flex flex-wrap gap-2 mb-6"></div>
+            <div id="resourcesList" class="space-y-8"></div>
+        </div>
+    </div>
+</div>
+
+    </main>
+
+    <!-- Notes sidebar (static/js/notes.js) -->
+    <div id="noteSidebarBackdrop"
+         class="fixed inset-0 bg-black/50 hidden z-40 transition duration-300 opacity-0"
+         data-click="closeNoteSidebar">
+    </div>
+
+    <div id="noteSidebar"
+        class="fixed top-0 right-0 h-full w-full md:w-[560px] bg-gray-900 border-l border-gray-800 shadow-lg shadow-black/40 z-50 transform translate-x-full transition-transform duration-300">
+        <div class="h-full flex flex-col">
+            <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-gray-800">
+                <div class="flex items-center gap-3 min-w-0">
+                    <i class="fas fa-sticky-note text-purple-400 text-lg"></i>
+                    <h2 class="text-lg font-bold">Notes</h2>
+                    <span id="noteSaveStatus" class="text-xs text-gray-500 truncate"></span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-click="newSidebarNote" title="New note" aria-label="New note"
+                        class="p-2 rounded text-gray-400 hover:text-white hover:bg-white/5"><i class="fas fa-plus"></i></button>
+                    <a id="noteFullPageLink" href="#" title="Open all notes" aria-label="Open all notes"
+                        class="p-2 rounded text-gray-400 hover:text-white hover:bg-white/5"><i class="fas fa-up-right-from-square"></i></a>
+                    <button type="button" data-click="closeNoteSidebar" title="Close (Esc)" aria-label="Close notes"
+                        class="p-2 rounded text-gray-400 hover:text-white hover:bg-white/5"><i class="fas fa-times"></i></button>
+                </div>
+            </div>
+
+            <div id="noteEditorHost" class="note-editor flex-1 min-h-0"></div>
+
+            <div class="border-t border-gray-800 bg-gray-900/50 px-3 pt-2 pb-3">
+                <div class="flex items-center justify-between mb-2 text-xs text-gray-500">
+                    <span><i class="fas fa-bookmark mr-1.5"></i>Notes in this investigation</span>
+                    <span title="[[ links a note, result or identifier, ![[ attaches a snapshot, Ctrl+B / Ctrl+I bold and italic">[[ link · ![[ attach</span>
+                </div>
+                <div id="savedNotesList" class="space-y-1 max-h-40 overflow-auto custom-scrollbar">
+                    <div class="text-xs text-gray-500 text-center py-2">No notes yet</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create investigation Modal -->
+    <div id="createInvestigationModal"
+        class="modal fixed inset-0 bg-black/70 hidden items-center justify-center z-50"
+        data-click="closeCreateInvestigationModal" data-backdrop>
+        <div class="modal-panel bg-gray-900 border border-gray-700 rounded-lg p-6 max-w-md w-full mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">New investigation</h2>
+                <button type="button" data-click="closeCreateInvestigationModal" aria-label="Close"
+                    class="text-gray-400 hover:text-white transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form id="createInvestigationForm" class="space-y-4">
+                <div>
+                    <label for="investigationName" class="block text-sm font-medium text-gray-400 mb-2">Investigation name</label>
+                    <input type="text" id="investigationName" required maxlength="120"
+                        class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:border-purple-500"
+                        placeholder="Enter investigation name">
+                </div>
+                <div>
+                    <label for="investigationDescription" class="block text-sm font-medium text-gray-400 mb-2">Description</label>
+                    <textarea id="investigationDescription"
+                        class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:border-purple-500 h-24"
+                        placeholder="Describe your investigation purpose"></textarea>
+                </div>
+                <div>
+                    <label for="investigationPicture" class="block text-sm font-medium text-gray-400 mb-2">Picture (Optional)</label>
+                    <input type="file" id="investigationPicture" accept="image/*"
+                        class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:border-purple-500">
+                </div>
+                <div class="flex justify-end space-x-3 mt-6">
+                    <button type="button" data-click="closeCreateInvestigationModal"
+                        class="px-4 py-2 bg-gray-700 text-white rounded hover:bg-gray-600 transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                        class="px-4 py-2 bg-purple-500 text-white rounded hover:bg-purple-600 transition-colors">
+                        Create investigation
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Update Modal -->
+    <div id="updateModal"
+        class="modal fixed inset-0 bg-black/70 hidden items-center justify-center z-50"
+        data-click="closeUpdateModal" data-backdrop>
+        <div class="modal-panel bg-gray-900 border border-gray-700 rounded-lg p-6 max-w-md w-full mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">Update available</h2>
+                <button type="button" data-click="closeUpdateModal" aria-label="Close" class="text-gray-400 hover:text-white transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="space-y-4">
+                <div class="flex items-center space-x-4">
+                    <img id="updateAuthorAvatar" class="w-12 h-12 rounded-full" src="/Osint-ToolKit-demo/static/avatar_placeholder.png" alt="Author avatar">
+                    <div>
+                        <h3 id="updateAuthorName" class="font-semibold"></h3>
+                        <p id="updateDate" class="text-sm text-gray-400"></p>
+                    </div>
+                </div>
+                <div class="border-t border-gray-700 pt-4">
+                    <div class="flex items-start gap-1">
+                        <p id="updateMessage" class="text-gray-300"></p>
+                        <div id="descriptionContainer" class="hidden">
+                            <button id="toggleDescription" class="text-sm text-gray-500 hover:text-gray-400">
+                                <i class="fas fa-chevron-down transition-transform duration-200"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <p id="updateDescription" class="mt-2 text-gray-500 text-sm hidden"></p>
+                </div>
+                <div class="bg-gray-800 rounded-lg p-4 space-y-3">
+                    <div class="flex items-center justify-between text-sm">
+                        <span class="text-gray-400">Commit:</span>
+                        <a id="updateCommitUrl" href="#" target="_blank" class="text-blue-400 hover:text-blue-300">
+                            <span id="updateCommitHash"></span>
+                            <i class="fas fa-external-link-alt ml-2"></i>
+                        </a>
+                    </div>
+                    <div class="border-t border-gray-700 pt-3">
+                        <div class="flex items-center justify-between text-sm mb-2">
+                            <span class="text-gray-400">Changes:</span>
+                            <span id="updateTotalChanges" class="text-gray-300"></span>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="flex items-center text-sm">
+                                <span class="text-green-400 w-20">
+                                    <i class="fas fa-plus mr-2"></i>Added
+                                </span>
+                                <div class="flex-1 mx-2">
+                                    <div class="h-2 rounded-full bg-gray-700">
+                                        <div id="updateAdditionsBar"
+                                            class="h-2 rounded-full bg-green-400 transition duration-500"></div>
+                                    </div>
+                                </div>
+                                <span id="updateAdditions" class="text-green-400 w-10 text-right"></span>
+                            </div>
+                            <div class="flex items-center text-sm">
+                                <span class="text-red-400 w-20">
+                                    <i class="fas fa-minus mr-2"></i>Removed
+                                </span>
+                                <div class="flex-1 mx-2">
+                                    <div class="h-2 rounded-full bg-gray-700">
+                                        <div id="updateDeletionsBar"
+                                            class="h-2 rounded-full bg-red-400 transition duration-500"></div>
+                                    </div>
+                                </div>
+                                <span id="updateDeletions" class="text-red-400 w-10 text-right"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- main.js is a module (deferred); the scripts after it are deferred too, so they run
+         in this order once the page is parsed, after main.js has set the shared globals -->
+    <script type="module" src="/Osint-ToolKit-demo/static/js/main.js"></script>
+    <!-- Shared by result views and notes (snapshots of results render like the investigation page) -->
+    <script defer src="/Osint-ToolKit-demo/static/js/masonry.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/oi_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/ghunt_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/result_renderers.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/plugin_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/api/plugins/client.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/notes.js"></script>
+    
+    
+<script defer src="/Osint-ToolKit-demo/static/js/dashboard.js"></script>
+
+</body>
+
+</html>
