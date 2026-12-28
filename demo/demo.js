@@ -618,6 +618,7 @@
     async function lookup(key, type, input, opts = {}) {
         const rid = C.templateResults[key] || C.templateResults[`${key.split(':')[0]}:${type}`];
         if (!rid) return null;
+        madeUp(input);
         const t = await load('templates');
         const path = `/api/investigations/${C.templates}/results`;
         const record = t[canon(`${path}/${rid}`)].body.result;
@@ -918,6 +919,7 @@
             finish_at: Date.now() + 2500 + Math.random() * 3000,
         };
         state.jobs.unshift(job);
+        madeUp(body.value);
         save();
         return json({ job });
     }
@@ -1296,20 +1298,78 @@
         }
     }, true);
 
+    const INSTALL = `${C.repo || 'https://github.com/ayxkaddd/Osint-ToolKit'}#install`;
+
     function bar() {
         if (document.getElementById('demoBar')) return;
         const el = document.createElement('div');
         el.id = 'demoBar';
         el.className = 'demo-bar';
-        el.innerHTML = `<span><i class="fas fa-flask"></i> Demo: every result here is made up, and nothing is really looked up. Try any lookup, or open <a href="${BASE}/investigations/${C.sample}/graph">the sample case</a>.</span>
-            <span class="demo-bar-links"><a href="${C.repo || 'https://github.com/ayxkaddd/Osint-ToolKit'}" target="_blank" rel="noopener">Get the toolkit</a><button type="button" id="demoReset">Reset demo</button></span>`;
+        el.innerHTML = `<span><strong>This is a demo.</strong> Every result is made up and nothing is really looked up. <a href="${INSTALL}" target="_blank" rel="noopener">Install the toolkit</a> to search for real.</span>
+            <span class="demo-bar-links"><a href="${BASE}/investigations/${C.sample}/graph">Sample case</a><button type="button" id="demoReset">Reset demo</button></span>`;
         document.body.prepend(el);
         el.querySelector('#demoReset').addEventListener('click', () => {
             if (confirm('Forget your changes in the demo (investigations, notes, lookups)?')) window.demoReset();
         });
     }
-    if (document.body) bar();
-    else document.addEventListener('DOMContentLoaded', bar);
+
+    // The first visit, on whichever page it starts: people took the demo for the tool itself.
+    // The key isn't one demoReset() forgets, and a rebuilt demo doesn't ask again.
+    const TOLD_KEY = 'osint-demo-told';
+    function welcome() {
+        if (storage((s) => s.getItem(TOLD_KEY))) return;
+        const el = document.createElement('dialog');
+        el.id = 'demoWelcome';
+        el.className = 'demo-welcome';
+        el.setAttribute('aria-labelledby', 'demoWelcomeTitle');
+        el.innerHTML = `<h2 id="demoWelcomeTitle">This is only a demo</h2>
+            <p>You can click around and try every page, but <strong>all the results are made up</strong>. Whatever you search for, nothing is really looked up.</p>
+            <p>To search for real emails, usernames, phones and domains, install OSINT Toolkit on your own computer. It's free and open source.</p>
+            <div class="demo-welcome-buttons"><a href="${INSTALL}" target="_blank" rel="noopener">Install it from GitHub</a><button type="button" autofocus>Look around the demo</button></div>`;
+        document.body.append(el);
+        el.querySelector('button').addEventListener('click', () => el.close());
+        el.addEventListener('close', () => {
+            storage((s) => s.setItem(TOLD_KEY, '1'));
+            el.remove();
+        });
+        el.showModal();
+    }
+
+    // The first lookup of a visit: made-up answers about someone's own email look real
+    const NOTED_KEY = 'osint-demo-noted';
+    let noted = false;
+    function madeUp(value) {
+        if (noted || !document.body) return;
+        noted = true;
+        try {
+            if (sessionStorage.getItem(NOTED_KEY)) return;
+        } catch (e) {
+            // no storage: once a page
+        }
+        const el = document.createElement('div');
+        el.id = 'demoNote';
+        el.className = 'demo-note';
+        el.setAttribute('role', 'status');
+        el.innerHTML = `<p><strong>These results are made up.</strong> The demo didn't look up <span></span>. <a href="${INSTALL}" target="_blank" rel="noopener">Install the toolkit</a> to do it for real.</p><button type="button" aria-label="Close">&times;</button>`;
+        const text = String(value ?? '').trim();
+        el.querySelector('span').textContent = !text ? 'anything' : text.length > 40 ? text.slice(0, 39) + '…' : text;
+        el.querySelector('button').addEventListener('click', () => {
+            el.remove();
+            try {
+                sessionStorage.setItem(NOTED_KEY, '1');
+            } catch (e) {
+                // no storage: it comes back on the next page
+            }
+        });
+        document.body.append(el);
+    }
+
+    function notices() {
+        bar();
+        welcome();
+    }
+    if (document.body) notices();
+    else document.addEventListener('DOMContentLoaded', notices);
 
     // The sample's graph opens where the case starts, large enough to read (the app fits all of
     // it), until the visitor moves it: their view is then kept as in the app
