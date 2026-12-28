@@ -5,10 +5,13 @@
 const investigationId = pageData('investigationId');
 let currentInvestigation = null;
 let allResults = []; // summaries from /results
+// made again only when allResults is replaced: sorted copies, a result's search text
+let sortedSource, sortedOrder, sortedResults;
+const resultSearchText = new WeakMap(); // summary -> {note, text}
 const detailCache = {}; // result_id -> full record
 const openCards = new Set();
 const selectedResults = new Set(); // ticked for bulk delete / move / assessment
-// Notes opened on this page (Ctrl+K) belong to this investigation, recording or not
+// Notes opened on this page (Alt+N) belong to this investigation, recording or not
 window.notesForInvestigation = investigationId;
 // Identifiers on this page are this investigation's: badges count the others (main.js)
 window.pageInvestigationId = investigationId;
@@ -65,7 +68,24 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document
         .querySelectorAll('[data-tab]')
-        .forEach((tab) => tab.addEventListener('click', () => switchTab(tab.dataset.tab)));
+        .forEach((tab) => tab.addEventListener('click', () => switchTab(tab.dataset.tab, true)));
+    // the tabs as a tab list: arrow keys, Home and End move between them
+    const tabs = [...document.querySelectorAll('[data-tab]')];
+    tabs.forEach((tab, i) => {
+        tab.setAttribute('role', 'tab');
+        tab.addEventListener('keydown', (e) => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+            e.preventDefault();
+            const next =
+                e.key === 'Home'
+                    ? 0
+                    : e.key === 'End'
+                      ? tabs.length - 1
+                      : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+            tabs[next].focus();
+            tabs[next].click();
+        });
+    });
     setupEntitiesPanel();
     setupEventsPanel();
     setupManualModal();
@@ -75,28 +95,62 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('entitySearchInput').value = identifier;
         entityState.q = identifier;
     }
-    if (location.hash === '#identifiers') switchTab('entities');
-    else if (location.hash === '#events') switchTab('events');
-    else if (location.hash === '#graph') switchTab('graph');
-    window.addEventListener('hashchange', openLinkedResult);
+    setupTablePanel();
+    switchTab(tabOfHash());
+    // Back and Forward move between the tabs
+    window.addEventListener('hashchange', () => {
+        if (location.hash.startsWith('#result-')) return openLinkedResult();
+        switchTab(tabOfHash());
+    });
 });
 
-function switchTab(name) {
-    document.querySelectorAll('[data-tab]').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
-    document.getElementById('timelinePanel').classList.toggle('hidden', name !== 'timeline');
-    document.getElementById('eventsPanel').classList.toggle('hidden', name !== 'events');
-    document.getElementById('entitiesPanel').classList.toggle('hidden', name !== 'entities');
-    // the graph is outside .page: it takes the whole width under the tabs
-    document.getElementById('graphPanel').classList.toggle('hidden', name !== 'graph');
-    const hash = { entities: '#identifiers', events: '#events', graph: '#graph' }[name] || '';
-    history.replaceState(null, '', location.pathname + location.search + hash);
-    if (name === 'entities' && !entityState.loaded) loadEntities(true);
-    if (name === 'events' && !eventState.loaded) loadEvents();
+const TAB_OF_HASH = {
+    '#results': 'timeline',
+    '#table': 'table',
+    '#people': 'people',
+    '#map': 'map',
+    '#identifiers': 'entities',
+    '#events': 'events',
+    '#graph': 'graph',
+};
+// a link to a result is on the Results tab; a case opens on its overview
+const tabOfHash = () => (location.hash.startsWith('#result-') ? 'timeline' : TAB_OF_HASH[location.hash] || 'overview');
+const tabScroll = new Map(); // tab -> where the page was scrolled when it was left
+
+// push: a click on a tab, which Back undoes
+function switchTab(name, push = false) {
+    const current = document.querySelector('[data-tab].active')?.dataset.tab;
+    if (current && current !== name) tabScroll.set(current, window.scrollY);
+    document.querySelectorAll('[data-tab]').forEach((t) => {
+        t.classList.toggle('active', t.dataset.tab === name);
+        t.setAttribute('aria-selected', String(t.dataset.tab === name));
+    });
+    // (the graph is outside .page: it takes the whole width under the tabs)
+    ['overview', 'timeline', 'table', 'people', 'map', 'events', 'entities', 'graph'].forEach((tab) =>
+        document.getElementById(`${tab}Panel`).classList.toggle('hidden', tab !== name)
+    );
+    const hash = Object.keys(TAB_OF_HASH).find((h) => TAB_OF_HASH[h] === name) || '';
+    if (location.hash !== hash && !(name === 'timeline' && location.hash.startsWith('#result-')))
+        history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + location.search + hash);
+    if (name !== 'graph' && current !== name && tabScroll.has(name)) window.scrollTo(0, tabScroll.get(name));
+    // results are drawn once the tab is first shown (the page opened on another tab)
+    if (name === 'timeline' && document.getElementById('resultsContainer').dataset.deferred) renderResults();
+    showCaseTab(name);
     if (name === 'graph') {
         // the tabs just under the header, the graph filling the screen below them
         document.querySelector('[role="tablist"]').scrollIntoView({ block: 'start' });
         document.dispatchEvent(new CustomEvent('graph:show'));
     }
+}
+
+// Loads what a tab shows when it is first opened, or again when the case changed
+function showCaseTab(name) {
+    if (name === 'overview' && !overviewState.loaded) loadOverview();
+    if (name === 'table' && !tableState.loaded) loadTable();
+    if (name === 'people' && !peopleState.loaded) loadPeople();
+    if (name === 'map' && !mapState.loaded) loadMap();
+    if (name === 'entities' && !entityState.loaded) loadEntities(true);
+    if (name === 'events' && !eventState.loaded) loadEvents();
 }
 
 function debounce(fn, ms) {
@@ -128,8 +182,13 @@ async function loadInvestigationData() {
         allResults = resultsData.results || [];
         document.getElementById('loadingResults').classList.add('hidden');
         populateModuleFilterOptions();
-        renderResults();
-        openLinkedResult();
+        if (document.getElementById('timelinePanel').classList.contains('hidden')) {
+            document.getElementById('resultsCountBadge').textContent = allResults.length;
+            document.getElementById('resultsContainer').dataset.deferred = '1';
+        } else {
+            renderResults();
+            openLinkedResult();
+        }
     } catch (error) {
         console.error('Error loading investigation data:', error);
         document.getElementById('loadingResults').innerHTML =
@@ -269,7 +328,14 @@ function filteredResults() {
     const sort = document.getElementById('sortSelect')?.value || 'newest';
     const triage = document.getElementById('triageFilterSelect')?.value || 'all';
 
-    const list = allResults.filter((r) => {
+    if (sortedSource !== allResults || sortedOrder !== sort) {
+        sortedSource = allResults;
+        sortedOrder = sort;
+        sortedResults = allResults
+            .slice()
+            .sort((a, b) => (sort === 'oldest' ? 1 : -1) * (a.timestamp || '').localeCompare(b.timestamp || ''));
+    }
+    return sortedResults.filter((r) => {
         if (service !== 'all' && r.service_name !== service) return false;
         const status = (r.triage || {}).status || null;
         if (triage === 'marked' && !['confirmed', 'important'].includes(status)) return false;
@@ -277,6 +343,10 @@ function filteredResults() {
         if (triage === 'untriaged' && status) return false;
         if (triage === 'hide_fp' && status === 'false_positive') return false;
         if (!search) return true;
+        // the triage note is the only part changed in place
+        const note = (r.triage || {}).note || '';
+        const cached = resultSearchText.get(r);
+        if (cached?.note === note) return cached.text.includes(search);
         const haystack = [
             r.target,
             r.summary,
@@ -289,14 +359,9 @@ function filteredResults() {
         ]
             .join(' ')
             .toLowerCase();
+        resultSearchText.set(r, { note, text: haystack });
         return haystack.includes(search);
     });
-    list.sort((a, b) =>
-        sort === 'oldest'
-            ? (a.timestamp || '').localeCompare(b.timestamp || '')
-            : (b.timestamp || '').localeCompare(a.timestamp || '')
-    );
-    return list;
 }
 
 function dayLabel(iso) {
@@ -311,6 +376,7 @@ function dayLabel(iso) {
 
 function renderResults() {
     const container = document.getElementById('resultsContainer');
+    delete container.dataset.deferred;
     const results = filteredResults();
     // Only what's on screen stays selected, so a filter can't hide what a bulk action touches
     const shown = new Set(results.map((r) => r.result_id));
@@ -409,18 +475,26 @@ function renderCard(r) {
 }
 
 // The same lookup (module, method, query) ran before in this investigation: open it to see what changed
+let runSource, previousRuns; // allResults they were found in, summary -> the run before
 function previousRunOf(r) {
-    const same = JSON.stringify(r.parameters || {});
-    return allResults
-        .filter(
-            (o) =>
-                o.result_id !== r.result_id &&
-                o.service_name === r.service_name &&
-                o.method_name === r.method_name &&
-                (o.timestamp || '') < (r.timestamp || '') &&
-                JSON.stringify(o.parameters || {}) === same
-        )
-        .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''))[0];
+    // each lookup's runs in time order, once per allResults; runs at the same time are not
+    // each other's earlier run
+    if (runSource !== allResults) {
+        runSource = allResults;
+        previousRuns = new WeakMap();
+        const latest = new Map();
+        const rows = allResults.slice().sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
+        for (const row of rows) {
+            const key = JSON.stringify([row.service_name, row.method_name, row.parameters || {}]);
+            const prior = latest.get(key);
+            if (prior && prior.timestamp === row.timestamp) previousRuns.set(row, previousRuns.get(prior));
+            else {
+                previousRuns.set(row, prior);
+                latest.set(key, row);
+            }
+        }
+    }
+    return previousRuns.get(r);
 }
 
 function rerunBadge(r) {
@@ -604,6 +678,7 @@ async function expandCard(id, silent = false) {
     loadResultEntities(id);
     loadResultReferences(id);
     loadResultChanges(id);
+    loadResultCustody(id);
     if (!silent) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
@@ -661,6 +736,7 @@ function renderDetail(record) {
                 <h4 class="text-sm font-bold text-gray-300 mb-2"><i class="fas fa-fingerprint mr-2 text-purple-400"></i>Identifiers in this result</h4>
                 <div class="result-entities text-sm text-gray-500" data-entities-for="${escapeAttr(record.result_id)}">Loading…</div>
             </section>
+            <div class="mt-6 pt-3 border-t border-gray-800 text-xs text-gray-500" data-custody-for="${escapeAttr(record.result_id)}"></div>
         </div>
     `;
 }
@@ -847,11 +923,14 @@ async function deleteResult(resultId) {
               snapshots ? '\nSnapshots attached to notes are kept.' : '',
           ].join('')
         : '';
-    const sure = await appConfirm(`Any follow-ups grouped under it are deleted too. This cannot be undone.${warning}`, {
-        title: 'Delete this result?',
-        confirmLabel: 'Delete',
-        danger: true,
-    });
+    const sure = await appConfirm(
+        `It goes to the trash with any follow-ups grouped under it, and can be restored from Investigations for 30 days.${warning}`,
+        {
+            title: 'Delete this result?',
+            confirmLabel: 'Delete',
+            danger: true,
+        }
+    );
     if (!sure) return;
     try {
         const response = await fetch(`/Osint-ToolKit-demo/api/investigations/${investigationId}/results/${encodeURIComponent(resultId)}`, {
@@ -859,7 +938,7 @@ async function deleteResult(resultId) {
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         removeResultsFromView([resultId]);
-        showTemporaryNotification('Result deleted', 'success');
+        showTemporaryNotification('Result moved to the trash', 'success');
     } catch (e) {
         showTemporaryNotification(`Failed to delete result: ${e.message}`, 'error');
     }
@@ -873,8 +952,8 @@ function removeResultsFromView(ids) {
         selectedResults.delete(id);
         delete detailCache[id];
     });
-    entityState.loaded = false;
-    eventState.loaded = false;
+    [entityState, eventState, overviewState, tableState, peopleState, mapState].forEach((s) => (s.loaded = false));
+    document.dispatchEvent(new CustomEvent('case:removed'));
     currentInvestigation.results_count = allResults.length;
     renderHeader(currentInvestigation);
     populateModuleFilterOptions();
@@ -915,7 +994,7 @@ async function bulkDelete() {
     const ids = [...selectedResults];
     const warning = await referencesWarning(ids, 'deleting');
     const sure = await appConfirm(
-        `Any follow-ups grouped under them are deleted too. This cannot be undone.${warning ? `\n\n${warning}` : ''}`,
+        `They go to the trash with any follow-ups grouped under them, and can be restored from Investigations for 30 days.${warning ? `\n\n${warning}` : ''}`,
         { title: `Delete ${resultsWord(ids.length)}?`, confirmLabel: 'Delete', danger: true }
     );
     if (!sure) return;
@@ -923,7 +1002,7 @@ async function bulkDelete() {
         const { done } = await bulkRequest({ action: 'delete', result_ids: ids });
         removeResultsFromView(done);
         showTemporaryNotification(
-            `${resultsWord(done.length)} deleted`,
+            `${resultsWord(done.length)} moved to the trash`,
             done.length === ids.length ? 'success' : 'error'
         );
     } catch (e) {
@@ -1032,7 +1111,7 @@ function exportResults() {
 async function deleteInvestigation() {
     const name = currentInvestigation ? currentInvestigation.name : 'this investigation';
     const sure = await appConfirm(
-        `All ${resultsWord(allResults.length)} and its notes are deleted. This cannot be undone.`,
+        `It goes to the trash with its ${resultsWord(allResults.length)} and notes, and can be restored from Investigations for 30 days.`,
         {
             title: `Delete "${name}"?`,
             confirmLabel: 'Delete investigation',
@@ -1114,570 +1193,6 @@ document.addEventListener('investigation:changed', () => {
     if (currentInvestigation) renderHeader(currentInvestigation);
 });
 
-// ----------------- IDENTIFIERS TAB -----------------
-
-const entityState = {
-    type: '',
-    q: '',
-    status: '',
-    shared: false,
-    sharedCount: 0,
-    offset: 0,
-    total: 0,
-    loaded: false,
-    pageSize: 200,
-};
-
-// "N identifiers in other investigations" in the header; opens them in the Identifiers tab
-function sharedStatHtml() {
-    const n = entityState.sharedCount;
-    if (!n) return '';
-    return `<button type="button" data-click="showSharedIdentifiers" class="text-amber-300 hover:text-amber-200" title="Identifiers that other investigations have too">
-        <i class="fas fa-folder-open w-3.5 inline mr-1 text-[12px] text-center" aria-hidden="true"></i>${n.toLocaleString()} in other investigations</button>`;
-}
-
-function showSharedIdentifiers() {
-    entityState.shared = true;
-    switchTab('entities');
-    loadEntities(true);
-}
-
-function setSharedCount(count) {
-    if (count === entityState.sharedCount) return;
-    entityState.sharedCount = count || 0;
-    if (currentInvestigation) renderHeader(currentInvestigation);
-}
-const entityCache = new Map(); // key -> entity as last rendered
-
-function setupEntitiesPanel() {
-    document.getElementById('entitySearchInput').addEventListener(
-        'input',
-        debounce(() => {
-            entityState.q = document.getElementById('entitySearchInput').value.trim();
-            loadEntities(true);
-        }, 250)
-    );
-    document.getElementById('entityStatusSelect').addEventListener('change', (e) => {
-        entityState.status = e.target.value;
-        loadEntities(true);
-    });
-    document.getElementById('entityTypeFacets').addEventListener('click', (e) => {
-        if (e.target.closest('[data-shared-facet]')) {
-            entityState.shared = !entityState.shared;
-            loadEntities(true);
-            return;
-        }
-        const facet = e.target.closest('[data-facet]');
-        if (!facet) return;
-        entityState.type = entityState.type === facet.dataset.facet ? '' : facet.dataset.facet;
-        loadEntities(true);
-    });
-    document.getElementById('entitiesMore').addEventListener('click', () => loadEntities(false));
-    document.getElementById('entitiesList').addEventListener('click', onEntityClick);
-    document.getElementById('entitiesList').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && e.target.matches('[data-entity-note]')) {
-            e.preventDefault();
-            saveEntityTriage(e.target.closest('[data-entity-key]').dataset.entityKey, undefined);
-        }
-    });
-    // Counts for the tab badge without switching to it
-    fetch(`/Osint-ToolKit-demo/api/investigations/${investigationId}/entities?limit=1`)
-        .then((r) => r.json())
-        .then((d) => {
-            document.getElementById('entitiesCountBadge').textContent = d.total ?? '';
-            setSharedCount(d.shared_count);
-        })
-        .catch(() => {});
-}
-
-async function loadEntities(reset) {
-    if (reset) entityState.offset = 0;
-    const params = new URLSearchParams({ limit: entityState.pageSize, offset: entityState.offset });
-    if (entityState.type) params.set('type', entityState.type);
-    if (entityState.q) params.set('q', entityState.q);
-    if (entityState.status) params.set('status', entityState.status);
-    if (entityState.shared) params.set('shared', '1');
-    const list = document.getElementById('entitiesList');
-    if (reset) list.innerHTML = '<p class="text-gray-400"><i class="fas fa-spinner fa-spin mr-2"></i>Loading…</p>';
-    try {
-        const response = await fetch(`/Osint-ToolKit-demo/api/investigations/${investigationId}/entities?${params}`);
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
-        entityState.loaded = true;
-        entityState.total = data.total;
-        setSharedCount(data.shared_count);
-        // the server already said which of these other investigations have (badges, main.js)
-        window.primeSharedIdentifiers(data.entities.map((e) => [`${e.type}:${e.value}`, e.elsewhere]));
-        renderFacets(data.types);
-        const rows = data.entities.map(entityRow).join('');
-        if (reset) list.innerHTML = rows || '<p class="text-gray-500 text-sm">No identifiers match.</p>';
-        else list.insertAdjacentHTML('beforeend', rows);
-        entityState.offset += data.entities.length;
-        const more = document.getElementById('entitiesMore');
-        more.classList.toggle('hidden', entityState.offset >= data.total);
-        more.textContent = `Show more (${(data.total - entityState.offset).toLocaleString()} left)`;
-    } catch (e) {
-        list.innerHTML = `<p class="text-red-400 text-sm">Failed to load identifiers: ${escapeHtml(e.message)}</p>`;
-    }
-}
-
-function renderFacets(types) {
-    const box = document.getElementById('entityTypeFacets');
-    const total = types.reduce((n, t) => n + t.count, 0);
-    document.getElementById('entitiesCountBadge').textContent = total;
-    box.innerHTML = [
-        `<button type="button" data-facet="" class="facet ${entityState.type ? '' : 'active'}">All <span>${total.toLocaleString()}</span></button>`,
-    ]
-        .concat(
-            types.map(
-                (t) =>
-                    `<button type="button" data-facet="${escapeAttr(t.type)}" class="facet ${entityState.type === t.type ? 'active' : ''}">${escapeHtml(t.label)} <span>${t.count.toLocaleString()}</span></button>`
-            )
-        )
-        .concat(
-            entityState.sharedCount || entityState.shared
-                ? [
-                      `<button type="button" data-shared-facet class="facet ${entityState.shared ? 'active' : ''}" title="Identifiers that other investigations have too"><i class="fas fa-folder-open mr-1 text-amber-300"></i>In other investigations <span>${entityState.sharedCount.toLocaleString()}</span></button>`,
-                  ]
-                : []
-        )
-        .join('');
-}
-
-function entityRow(e) {
-    entityCache.set(e.key, e);
-    const status = e.status;
-    const button = (s) => {
-        const t = TRIAGE[s];
-        return `<button type="button" data-entity-status="${s}" title="${t.label}${status === s ? ' (click to clear)' : ''}"
-            class="w-7 h-7 rounded border text-xs ${status === s ? t.cls : 'border-gray-800 text-gray-500 hover:text-white hover:border-gray-600'}"><i class="fas ${t.icon}"></i></button>`;
-    };
-    const searched = (e.searched || []).length
-        ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-purple-900/50 text-purple-300" title="Looked up with ${escapeAttr(e.searched.join(', '))}">looked up</span>`
-        : '';
-    return `
-        <div class="flex items-center gap-3 bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 ${status === 'false_positive' ? 'opacity-50' : ''}" data-entity-key="${escapeAttr(e.key)}">
-            <span class="text-[11px] text-gray-500 w-28 shrink-0 truncate">${escapeHtml(e.label || e.type)}</span>
-            <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 flex-wrap">${pivotChip(e.type, e.value, e.display || e.value)} ${searched}</div>
-                <button type="button" data-entity-sources class="text-[11px] text-gray-500 hover:text-purple-300 mt-0.5 text-left truncate max-w-full"
-                    title="Show the results it was looked up or found in">
-                    <i class="fas fa-caret-right mr-1"></i>${sourcesSummary(e)}
-                </button>
-                <div class="hidden mt-1.5 space-y-0.5" data-entity-source-list>${sourceLinks(e)}</div>
-                ${notesLine(e.notes)}
-            </div>
-            <input type="text" data-entity-note value="${escapeAttr(e.note || '')}" placeholder="Note"
-                class="hidden md:block w-56 bg-gray-900 border border-gray-800 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-purple-500">
-            <div class="flex gap-1 shrink-0">${button('confirmed')}${button('important')}${button('false_positive')}</div>
-        </div>`;
-}
-
-// "In notes: <title> <title>" - the notes that reference or mention an identifier
-function notesLine(notes) {
-    if (!(notes || []).length) return '';
-    const notesPage = `/Osint-ToolKit-demo/api/investigations/${investigationId}/notes/view`;
-    return `<div class="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-gray-400">
-        <i class="fas fa-sticky-note text-purple-400"></i><span>In notes:</span>${notes
-            .map(
-                (n) =>
-                    `<a href="${escapeAttr(`${notesPage}#note-${n.note_id}`)}" class="px-1.5 py-0.5 rounded bg-purple-900/30 border border-purple-800/50 text-purple-200 hover:border-purple-500 truncate max-w-[14rem]">${escapeHtml(n.title)}</a>`
-            )
-            .join('')}</div>`;
-}
-
-// "in 2 results · ghunt, oi" (the line that opens the list of those results)
-function sourcesSummary(e) {
-    const results = new Set((e.sources || []).map((src) => src.result_id)).size;
-    return escapeHtml(
-        [
-            `in ${results} result${results === 1 ? '' : 's'}`,
-            (e.services || []).map((sv) => moduleInfo(sv).name).join(', '),
-        ]
-            .filter(Boolean)
-            .join(' · ')
-    );
-}
-
-// The results an identifier was looked up or found in, each opening the result at it
-function sourceLinks(e) {
-    const seen = new Set();
-    return (e.sources || [])
-        .filter((src) => {
-            const key = `${src.result_id}|${src.child_id || ''}|${src.role}`;
-            if (!src.result_id || seen.has(key)) return false;
-            seen.add(key);
-            return true;
-        })
-        .map(
-            (src) => `
-        <button type="button" data-source-result="${escapeAttr(src.result_id)}"
-            class="block w-full text-left text-xs text-gray-400 hover:text-white truncate" title="${escapeAttr(src.path ? `Where: ${src.path}` : '')}">
-            <i class="fas ${src.role === 'searched' ? 'fa-search text-purple-400' : 'fa-arrow-right text-gray-600'} w-3 mr-1"></i>${escapeHtml(src.role === 'searched' ? 'Looked up with' : 'Found in')}
-            <span class="text-gray-200">${escapeHtml(moduleInfo(src.service).name)}</span> · ${escapeHtml(methodLabel(src.method))}${src.target ? ` · <span class="font-mono text-purple-200">${escapeHtml(src.target)}</span>` : ''}${src.timestamp ? ` · ${escapeHtml(timeAgo(src.timestamp))}` : ''}
-        </button>`
-        )
-        .join('');
-}
-
-function onEntityClick(event) {
-    const toggle = event.target.closest('[data-entity-sources]');
-    if (toggle) {
-        const list = toggle.parentElement.querySelector('[data-entity-source-list]');
-        list.classList.toggle('hidden');
-        toggle.querySelector('i').className =
-            `fas ${list.classList.contains('hidden') ? 'fa-caret-right' : 'fa-caret-down'} mr-1`;
-        return;
-    }
-    const source = event.target.closest('[data-source-result]');
-    if (source) {
-        const entity = entityCache.get(source.closest('[data-entity-key]').dataset.entityKey) || {};
-        openResultAt(source.dataset.sourceResult, entity.type, entity.value);
-        return;
-    }
-    const button = event.target.closest('[data-entity-status]');
-    if (!button) return;
-    const key = button.closest('[data-entity-key]').dataset.entityKey;
-    const entity = entityCache.get(key) || {};
-    const status = button.dataset.entityStatus;
-    saveEntityTriage(key, entity.status === status ? null : status);
-}
-
-async function saveEntityTriage(key, status) {
-    const entity = entityCache.get(key) || { key };
-    const row = document.querySelector(`[data-entity-key="${CSS.escape(key)}"]`);
-    const note = row?.querySelector('[data-entity-note]')?.value ?? entity.note ?? null;
-    try {
-        const response = await fetch(`/Osint-ToolKit-demo/api/investigations/${investigationId}/entities`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ key, status: status === undefined ? entity.status || null : status, note }),
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
-        const updated = { ...entity, status: data.entity.status, note: data.entity.note };
-        if (row) row.outerHTML = entityRow(updated);
-        showTemporaryNotification(status === undefined ? 'Note saved' : 'Assessment saved', 'success');
-    } catch (e) {
-        showTemporaryNotification(`Failed to save: ${e.message}`, 'error');
-    }
-}
-
-// ----------------- TIMELINE: DATES INSIDE RESULTS -----------------
-
-const eventState = { loaded: false, events: [], shown: 300 };
-
-function setupEventsPanel() {
-    const rerender = () => {
-        eventState.shown = 300;
-        renderEvents();
-    };
-    document.getElementById('eventSearchInput').addEventListener('input', debounce(rerender, 150));
-    document.getElementById('eventModuleSelect').addEventListener('change', rerender);
-    document.getElementById('eventSortSelect').addEventListener('change', rerender);
-    document.getElementById('eventsList').addEventListener('click', (e) => {
-        if (e.target.closest('[data-events-more]')) {
-            eventState.shown += 500;
-            renderEvents();
-            return;
-        }
-        const open = e.target.closest('[data-open-result]');
-        if (!open) return;
-        e.preventDefault();
-        history.replaceState(null, '', `#result-${encodeURIComponent(open.dataset.openResult)}`);
-        openLinkedResult();
-    });
-}
-
-async function loadEvents() {
-    const list = document.getElementById('eventsList');
-    list.innerHTML =
-        '<p class="text-gray-400"><i class="fas fa-spinner fa-spin mr-2"></i>Reading the dates in the results…</p>';
-    try {
-        const response = await fetch(`/Osint-ToolKit-demo/api/investigations/${investigationId}/events`);
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
-        eventState.events = data.events || [];
-        eventState.loaded = true;
-        document.getElementById('eventsCountBadge').textContent = eventState.events.length || '';
-        const counts = {};
-        eventState.events.forEach((e) => (counts[e.service] = (counts[e.service] || 0) + 1));
-        const select = document.getElementById('eventModuleSelect');
-        const chosen = select.value;
-        select.innerHTML =
-            '<option value="all">All modules</option>' +
-            Object.keys(counts)
-                .sort()
-                .map(
-                    (m) => `<option value="${escapeAttr(m)}">${escapeHtml(moduleInfo(m).name)} (${counts[m]})</option>`
-                )
-                .join('');
-        if (counts[chosen]) select.value = chosen;
-        renderEvents();
-    } catch (e) {
-        list.innerHTML = `<p class="text-red-400 text-sm">Failed to load the timeline: ${escapeHtml(e.message)}</p>`;
-    }
-}
-
-function filteredEvents() {
-    const search = document.getElementById('eventSearchInput').value.toLowerCase().trim();
-    const service = document.getElementById('eventModuleSelect').value;
-    const list = eventState.events.filter((e) => {
-        if (service !== 'all' && e.service !== service) return false;
-        if (!search) return true;
-        return [e.label, e.section, e.context && e.context.value, e.target, moduleInfo(e.service).name, e.date, e.end]
-            .join(' ')
-            .toLowerCase()
-            .includes(search);
-    });
-    if (document.getElementById('eventSortSelect').value === 'oldest')
-        list.sort((a, b) => a.date.localeCompare(b.date) || (a.end || '').localeCompare(b.end || ''));
-    return list;
-}
-
-function renderEvents() {
-    const list = document.getElementById('eventsList');
-    if (!eventState.events.length) {
-        list.innerHTML = `<div class="text-center py-12 bg-gray-900 border border-gray-800 rounded-lg">
-            <p class="text-gray-300 font-medium mb-1">No dates found in the results yet</p>
-            <p class="text-gray-500 text-sm max-w-md mx-auto">Lookups that return creation dates, WHOIS records, leaks or messages fill this in.
-                Dates you give when adding something manually are shown here too.</p></div>`;
-        return;
-    }
-    const events = filteredEvents();
-    if (!events.length) {
-        list.innerHTML = '<p class="text-gray-500 text-sm">Nothing matches the filter.</p>';
-        return;
-    }
-    const oldest = document.getElementById('eventSortSelect').value === 'oldest';
-    let lastYear = null;
-    const rows = events.slice(0, eventState.shown).map((e) => {
-        const year = (oldest ? e.date : e.end || e.date).slice(0, 4);
-        const heading =
-            year !== lastYear
-                ? `<h3 class="text-xs font-semibold uppercase tracking-wider text-gray-500 pt-4 pb-1">${escapeHtml(year)}</h3>`
-                : '';
-        lastYear = year;
-        return heading + eventRow(e);
-    });
-    const left = events.length - eventState.shown;
-    list.innerHTML =
-        rows.join('') +
-        (left > 0
-            ? `<div class="text-center mt-4"><button type="button" data-events-more class="text-sm text-purple-300 hover:text-white">Show more (${left.toLocaleString()} left)</button></div>`
-            : '');
-}
-
-function eventRow(e) {
-    const info = moduleInfo(e.service);
-    const when = e.count
-        ? `${eventDateText(e.date, e.precision === 'time' ? 'day' : e.precision)} – ${eventDateText(e.end, e.end_precision === 'time' ? 'day' : e.end_precision)}`
-        : eventDateText(e.date, e.precision);
-    const upcoming = (e.end || e.date) > new Date().toISOString().slice(0, 19);
-    const what = e.count
-        ? `<span><b class="text-white">${e.count.toLocaleString()}</b> dates · ${escapeHtml(e.section ? `${e.section} · ${e.label}` : e.label)}</span>`
-        : e.manual
-          ? `<span class="text-white">${escapeHtml(e.label)}</span>`
-          : `<span>${escapeHtml(e.label)}${e.section ? ` <span class="text-gray-500">in ${escapeHtml(e.section)}</span>` : ''}</span>`;
-    return `
-        <div class="flex items-start gap-3 bg-gray-900 border border-gray-800 rounded-lg px-3 py-2">
-            <div class="w-56 shrink-0 text-xs text-gray-300 font-mono pt-0.5">${escapeHtml(when)}</div>
-            <div class="min-w-0 flex-1">
-                <div class="text-sm text-gray-300 flex flex-wrap items-center gap-2">
-                    ${e.context ? pivotField(e.context.key, e.context.value) : ''}${what}
-                    ${e.count ? '<span class="text-[10px] uppercase px-1.5 py-0.5 rounded bg-gray-800 text-gray-400 border border-gray-700" title="Many dates from one list, shown as their first and last">series</span>' : ''}
-                    ${upcoming ? '<span class="text-[10px] uppercase px-1.5 py-0.5 rounded bg-blue-950/80 text-blue-300 border border-blue-800/60">upcoming</span>' : ''}
-                </div>
-                <div class="text-[11px] text-gray-500 mt-0.5 truncate">${escapeHtml(info.name)}${e.method ? ` · ${escapeHtml(methodLabel(e.method))}` : ''}${e.target && e.target !== e.label ? ` · ${escapeHtml(e.target)}` : ''}</div>
-            </div>
-            <a href="#result-${encodeURIComponent(e.result_id)}" data-open-result="${escapeAttr(e.result_id)}" class="text-xs text-purple-300 hover:text-white shrink-0 pt-0.5">Open result</a>
-        </div>`;
-}
-
-// ----------------- ADD MANUALLY -----------------
-
-const MANUAL_FILES_MAX = 20;
-const MANUAL_FILE_MAX_BYTES = 50 * 1024 * 1024;
-let manualParent = null; // result id when adding to an existing result
-let manualFiles = [];
-
-// A number added by hand without its country code: picking one of the full numbers it
-// could be saves it to that result (result_renderers.js noCountryCodeHtml)
-window.manualPhonePicking = true;
-document.addEventListener('click', async (event) => {
-    const pick = event.target.closest('[data-manual-phone]');
-    const resultId = pick && pick.closest('[data-result-id]')?.dataset.resultId;
-    if (!resultId) return;
-    pick.disabled = true;
-    try {
-        const response = await fetch(
-            `/Osint-ToolKit-demo/api/investigations/${investigationId}/results/${encodeURIComponent(resultId)}/identifiers`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    type: 'phone',
-                    value: pick.dataset.manualPhone,
-                    child_id: pick.closest('[data-manual-child]')?.dataset.manualChild || null,
-                }),
-            }
-        );
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
-        delete detailCache[resultId];
-        entityState.loaded = false;
-        await expandCard(resultId, true);
-        showTemporaryNotification(`Saved ${data.value}`, 'success');
-    } catch (e) {
-        pick.disabled = false;
-        showTemporaryNotification(`Could not save the number: ${e.message}`, 'error');
-    }
-});
-
-function setupManualModal() {
-    const input = document.getElementById('manualFiles');
-    input.addEventListener('change', () => {
-        addManualFiles([...input.files]);
-        input.value = '';
-    });
-    const drop = document.getElementById('manualDrop');
-    drop.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        drop.classList.add('border-purple-500');
-    });
-    drop.addEventListener('dragleave', () => drop.classList.remove('border-purple-500'));
-    drop.addEventListener('drop', (e) => {
-        e.preventDefault();
-        drop.classList.remove('border-purple-500');
-        addManualFiles([...e.dataTransfer.files]);
-    });
-    // A screenshot pasted anywhere in the form becomes a file; pasted text goes to the field as usual
-    document.getElementById('manualModal').addEventListener('paste', (e) => {
-        const files = [...((e.clipboardData && e.clipboardData.files) || [])];
-        if (!files.length) return;
-        e.preventDefault();
-        const stamp = new Date().toLocaleString().replace(/[/:]/g, '-');
-        addManualFiles(
-            files.map((f, i) =>
-                f.name && f.name !== 'image.png'
-                    ? f
-                    : new File([f], `Screenshot ${stamp}${files.length > 1 ? ` (${i + 1})` : ''}.png`, { type: f.type })
-            )
-        );
-    });
-    document.getElementById('manualFileList').addEventListener('click', (e) => {
-        const remove = e.target.closest('[data-remove-file]');
-        if (!remove) return;
-        manualFiles.splice(Number(remove.dataset.removeFile), 1);
-        renderManualFiles();
-    });
-}
-
-function addManualFiles(files) {
-    for (const file of files) {
-        if (manualFiles.length >= MANUAL_FILES_MAX) {
-            showTemporaryNotification(`At most ${MANUAL_FILES_MAX} files at once`, 'error');
-            break;
-        }
-        if (file.size > MANUAL_FILE_MAX_BYTES) {
-            showTemporaryNotification(`${file.name} is too large (max 50 MB)`, 'error');
-            continue;
-        }
-        manualFiles.push(file);
-    }
-    renderManualFiles();
-}
-
-function renderManualFiles() {
-    document.getElementById('manualFileList').innerHTML = manualFiles
-        .map(
-            (f, i) => `
-        <div class="flex items-center gap-2 bg-gray-950 border border-gray-800 rounded-lg px-3 py-1.5 text-sm">
-            <i class="fas ${f.type.startsWith('image/') ? 'fa-image' : 'fa-file'} text-purple-300"></i>
-            <span class="truncate flex-1 text-gray-200" title="${escapeAttr(f.name)}">${escapeHtml(f.name)}</span>
-            <span class="text-xs text-gray-500 shrink-0">${escapeHtml(fileSize(f.size))}</span>
-            <button type="button" data-remove-file="${i}" class="text-gray-500 hover:text-red-300" title="Remove"><i class="fas fa-times"></i></button>
-        </div>`
-        )
-        .join('');
-}
-
-function openManualModal(parentId = null) {
-    manualParent = parentId;
-    manualFiles = [];
-    ['manualTitle', 'manualSource', 'manualDate', 'manualUrl', 'manualText', 'manualIdentifiers'].forEach((id) => {
-        document.getElementById(id).value = '';
-    });
-    const parent = parentId && allResults.find((r) => r.result_id === parentId);
-    document.getElementById('manualModalTitle').textContent = parent
-        ? `Add to ${moduleInfo(parent.service_name).name}${parent.target ? ` · ${parent.target}` : ''}`
-        : 'Add manually';
-    renderManualFiles();
-    const modal = document.getElementById('manualModal');
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-    requestAnimationFrame(() => modal.classList.add('modal-open'));
-    // unless a field was already clicked
-    setTimeout(() => {
-        if (!modal.contains(document.activeElement)) document.getElementById('manualTitle').focus();
-    }, 50);
-}
-
-function closeManualModal() {
-    const modal = document.getElementById('manualModal');
-    modal.classList.remove('modal-open');
-    setTimeout(() => {
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
-    }, 150);
-}
-
-async function submitManualModal(event) {
-    event.preventDefault();
-    const form = new FormData();
-    const fields = {
-        title: 'manualTitle',
-        source: 'manualSource',
-        date: 'manualDate',
-        url: 'manualUrl',
-        text: 'manualText',
-        identifiers: 'manualIdentifiers',
-    };
-    Object.entries(fields).forEach(([name, id]) => form.append(name, document.getElementById(id).value));
-    if (manualParent) form.append('parent_result_id', manualParent);
-    manualFiles.forEach((f) => form.append('files', f, f.name));
-    const button = document.getElementById('manualSubmit');
-    button.disabled = true;
-    button.textContent = manualFiles.length ? 'Uploading…' : 'Saving…';
-    try {
-        const response = await fetch(`/Osint-ToolKit-demo/api/investigations/${investigationId}/manual`, { method: 'POST', body: form });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `HTTP ${response.status}`);
-        closeManualModal();
-        delete detailCache[data.result_id];
-        entityState.loaded = false;
-        eventState.loaded = false;
-        await reloadResults();
-        const skipped = data.skipped || [];
-        const noCode = (data.no_country_code || []).map((n) => n.typed);
-        const problems = [
-            skipped.length ? `Not recognised as identifiers: ${skipped.join(', ')}` : '',
-            noCode.length ? `No country code (pick it in the result): ${noCode.join(', ')}` : '',
-        ].filter(Boolean);
-        showTemporaryNotification(
-            problems.length ? `Saved. ${problems.join('. ')}` : 'Saved',
-            problems.length ? 'info' : 'success'
-        );
-        history.replaceState(null, '', `#result-${encodeURIComponent(data.result_id)}`);
-        openLinkedResult();
-    } catch (e) {
-        showTemporaryNotification(`Failed to save: ${e.message}`, 'error');
-    } finally {
-        button.disabled = false;
-        button.textContent = 'Save';
-    }
-}
-
 async function reloadResults() {
     const response = await fetch(`/Osint-ToolKit-demo/api/investigations/${investigationId}/results`);
     if (!response.ok) return;
@@ -1685,7 +1200,11 @@ async function reloadResults() {
     currentInvestigation.results_count = allResults.length;
     renderHeader(currentInvestigation);
     populateModuleFilterOptions();
-    renderResults();
+    if (!document.getElementById('timelinePanel').classList.contains('hidden')) renderResults();
+    else {
+        document.getElementById('resultsCountBadge').textContent = allResults.length;
+        document.getElementById('resultsContainer').dataset.deferred = '1';
+    }
 }
 
 registerActions({

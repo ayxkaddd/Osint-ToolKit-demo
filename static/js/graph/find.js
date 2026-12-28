@@ -32,11 +32,15 @@ const KEYS = [
     ['← ↑ → ↓', 'Move to a connected node; with nothing selected, move the graph'],
     ['/  or  Ctrl+F', 'Search'],
     ['F', 'Focus on the selected node (again: two steps)'],
-    ['P', 'The path between two selected nodes'],
+    ['P', 'Path between two selected nodes in the visible graph'],
     ['H', 'Hide the selected nodes'],
     ['Delete', 'Take the selected nodes off the graph'],
-    ['N', 'Add a node'],
+    ['M  or  Ctrl+Shift+K', 'More: add, link, tidy, hidden nodes, the nodes on screen'],
+    ['T, then type', 'Add anything: what it is, is recognised'],
+    ['Drop or paste', 'Files, pictures, text: added where the pointer is'],
+    ['N', 'Add a node with a note, a link or a picture'],
     ['L', 'Link two nodes'],
+    ['Tab', 'Add the next step to the right of the selected node'],
     ['Ctrl, pressed while dragging', 'Place the node freely (no snapping)'],
     ['Ctrl+Z  /  Ctrl+Shift+Z', 'Undo / redo'],
     ['+  /  -  /  0', 'Zoom in / out / fit'],
@@ -71,6 +75,8 @@ export const finding = {
         const input = this.searchBox.querySelector('input');
         let timer;
         input.addEventListener('input', () => {
+            this.searchRequest = (this.searchRequest || 0) + 1;
+            this.searchBox.querySelector('[data-search-more]').replaceChildren();
             this.searchHere(input.value);
             clearTimeout(timer);
             timer = setTimeout(() => this.searchFolded(input.value), 300);
@@ -86,6 +92,8 @@ export const finding = {
             }
         });
         this.searchBox.addEventListener('click', (e) => {
+            const more = e.target.closest('[data-search-page]');
+            if (more) this.searchFolded(input.value, Number(more.dataset.searchPage));
             const reveal = e.target.closest('[data-reveal]');
             if (reveal) this.reveal(JSON.parse(reveal.dataset.reveal));
             if (e.target.closest('[data-search-close]')) this.closeSearch();
@@ -109,7 +117,15 @@ export const finding = {
                 .nodes()
                 .not(OFF)
                 .filter((n) =>
-                    [n.data('value'), n.data('display'), n.data('label'), n.data('target')].some((v) =>
+                    [
+                        n.data('value'),
+                        n.data('display'),
+                        n.data('title'),
+                        n.data('subtitle'),
+                        n.data('label'),
+                        n.data('target'),
+                        ...(n.data('chips') || []).map((c) => c.display),
+                    ].some((v) =>
                         String(v ?? '')
                             .toLowerCase()
                             .includes(needle)
@@ -146,7 +162,8 @@ export const finding = {
     },
 
     // Matches that aren't drawn (in a folded group, under a closed lookup, hidden)
-    async searchFolded(query) {
+    async searchFolded(query, offset = 0) {
+        const request = (this.searchRequest = (this.searchRequest || 0) + 1);
         const list = this.searchBox.querySelector('[data-search-more]');
         if (query.trim().length < 2) {
             list.innerHTML = '';
@@ -154,17 +171,27 @@ export const finding = {
         }
         let found;
         try {
-            found = await this.api('graph/search', { q: query.trim() });
+            found = await this.api('graph/search', { q: query.trim(), offset });
         } catch {
+            if (request === this.searchRequest) list.textContent = 'Search unavailable. Try again.';
             return;
         }
-        if (this.searchBox.querySelector('input').value !== query) return;
+        if (request !== this.searchRequest || this.searchBox.querySelector('input').value !== query) return;
+        if (offset && offset >= found.total) return this.searchFolded(query, 0);
+        list.scrollTop = 0;
         const away = found.matches.filter((m) => {
-            const node = this.cy.getElementById(m.id);
+            const node = this.cy.getElementById(m.in || m.id);
             return !node.length || node.is(OFF);
         });
-        list.innerHTML = away.length
-            ? `<div class="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wider text-gray-500">Not on screen${found.total > found.matches.length ? ` · first ${found.matches.length} of ${found.total}` : ''}</div>
+        const end = offset + found.matches.length;
+        const paged = found.total > found.matches.length;
+        const page = (label, at) =>
+            `<button type="button" data-search-page="${at}" class="text-purple-300 hover:text-white normal-case tracking-normal">${label}</button>`;
+        list.innerHTML =
+            away.length || paged
+                ? `<div class="flex items-center gap-2 px-3 pt-2 pb-1 text-[11px] uppercase tracking-wider text-gray-500"><span class="flex-1">Not on screen${paged ? ` · ${offset + 1}–${end} of ${found.total}` : ''}</span>
+            ${offset ? page('Previous', Math.max(0, offset - 30)) : ''}
+            ${end < found.total ? page('Next', end) : ''}</div>
                ${away
                    .map(
                        (
@@ -172,10 +199,10 @@ export const finding = {
                        ) => `<button type="button" data-reveal="${attr(JSON.stringify(m))}" class="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-800/70">
                         <span class="w-2 h-2 ${m.kind === 'card' ? 'rounded-sm' : 'rounded-full'} shrink-0" style="background:${attr(m.kind === 'card' ? cardColor(m.card) : typeColor(m.type))}"></span>
                         <span class="flex-1 min-w-0 truncate text-gray-200">${esc(m.kind === 'card' ? [m.title, m.subtitle].filter(Boolean).join(' · ') : m.display)}</span>
-                        <span class="text-[10px] text-purple-300 shrink-0">${this.cy.getElementById(m.id).length ? 'show' : 'open'}</span></button>`
+                        <span class="text-[10px] text-purple-300 shrink-0">${this.cy.getElementById(m.in || m.id).length ? 'show' : 'open'}</span></button>`
                    )
                    .join('')}`
-            : '';
+                : '';
     },
 
     // Open what a node is folded in (``steps`` from the server, top first: the nodes it
@@ -235,8 +262,10 @@ export const finding = {
 
     // Open what a match is folded in and go to it
     async reveal(match) {
-        await this.openSteps(match.id, match.steps);
-        const node = this.cy.getElementById(match.id);
+        // on a record's card: that record
+        const id = match.in || match.id;
+        await this.openSteps(id, match.steps);
+        const node = this.cy.getElementById(id);
         if (!node.length) {
             window.showTemporaryNotification?.('It could not be opened here (what it is under may be hidden)', 'error');
             return;
@@ -246,7 +275,7 @@ export const finding = {
         this.clearSearchMarks();
         this.searchHere(this.searchBox.querySelector('input').value);
         this.searchFolded(this.searchBox.querySelector('input').value);
-        this.focusNode(match.id);
+        this.focusNode(id);
         // the list was drawn again: the search keeps the keys (Esc, Enter)
         this.searchBox.querySelector('input').focus({ preventScroll: true });
     },
@@ -367,7 +396,12 @@ export const finding = {
         };
         const matches = (n) => {
             const d = n.data();
-            if (d.kind === 'card') return (byCard || f.linked || !byIdentifier) && cardMatches(d);
+            if (d.kind === 'card')
+                return (
+                    ((byCard || f.linked || !byIdentifier) && cardMatches(d)) ||
+                    // by an identifier on its card
+                    (byIdentifier && !f.linked && (d.chips || []).some(identifierMatches))
+                );
             if (d.kind === 'identifier' || d.kind === 'manual') return byIdentifier && identifierMatches(d);
             if (d.kind === 'lookup') return f.modules.includes(d.service) && dated(d.timestamp);
             if (d.kind === 'group')
@@ -419,6 +453,7 @@ export const finding = {
             if (d.kind === 'lookup') modules.set(d.service, this.lookupName(d));
             if (d.kind === 'card') {
                 kinds.set(d.card, (kinds.get(d.card) || 0) + 1);
+                for (const c of d.chips || []) types.set(c.type, (types.get(c.type) || 0) + 1);
                 for (const service of d.services || []) modules.set(service, this.lookupName({ service }));
             }
         });
@@ -537,7 +572,10 @@ export const finding = {
             directed: false,
         });
         if (!found.found) {
-            window.showTemporaryNotification?.('These two are not connected on the graph', 'info');
+            window.showTemporaryNotification?.(
+                'No connection found in the visible graph. Check filters and folded groups.',
+                'info'
+            );
             return;
         }
         this.clearPath();
@@ -547,7 +585,7 @@ export const finding = {
         });
         this.onPath = true;
         const steps = found.path.nodes().length - 1;
-        this.setMode(`Path: ${steps} step${steps === 1 ? '' : 's'} · Esc to clear`);
+        this.setMode(`Visible path: ${steps} step${steps === 1 ? '' : 's'} · Esc to clear`);
         this.stopZoom();
         this.cy.stop();
         this.moved = true;
@@ -590,7 +628,7 @@ export const finding = {
 
     // Escape, most recent thing first
     leaveSomething() {
-        return this.closeSearch() || this.clearPath() || this.leaveFocus();
+        return this.closeSearch() || this.clearTimes() || this.clearPath() || this.leaveFocus();
     },
 
     // The graph moved a step that way (Shift: a bigger one), as the arrow keys scroll a page

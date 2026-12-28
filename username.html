@@ -9,16 +9,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Username Search - OSINT Toolkit</title>
-    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg" type="image/svg+xml">
-    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico" sizes="any">
-    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg?v=a7a8413279" type="image/svg+xml">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico?v=1bde165b43" sizes="any">
+    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png?v=5be4c26c7e">
     <!-- Fonts and icons are served from here (static/vendor), not a CDN: nothing outside is contacted -->
-    <link href="/Osint-ToolKit-demo/static/vendor/fonts/jetbrains-mono.css" rel="stylesheet">
-    <link href="/Osint-ToolKit-demo/static/vendor/fontawesome/css/all.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/tailwind.css">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/style.css">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/services/username.css">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/notes.css">
+    <link href="/Osint-ToolKit-demo/static/vendor/fonts/jetbrains-mono.css?v=fa38cd8ba6" rel="stylesheet">
+    <link href="/Osint-ToolKit-demo/static/vendor/fontawesome/css/all.min.css?v=777e47fa13" rel="stylesheet">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/tailwind.css?v=0f9a74cd9c">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/style.css?v=a1ae05d375">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/services/username.css?v=a7d32870f9">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/notes.css?v=10e03d085f">
     
 </head>
 
@@ -40,6 +40,7 @@
                         <form id="globalLookupForm" action="/Osint-ToolKit-demo/lookup" method="get" class="relative flex-1" role="search">
                             <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm"></i>
                             <input id="globalLookupInput" name="q" type="search" autocomplete="off" aria-label="Look up an identifier"
+                                title="Ctrl+K searches your cases, identifiers, notes and modules"
                                 placeholder="Look up an email, phone, @user, domain, IP…  ( / )"
                                 class="w-full bg-gray-900 border border-gray-700 rounded-lg py-2 pl-9 pr-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500">
                             <div id="globalLookupMenu" class="hidden absolute left-0 top-full mt-2 w-full min-w-[min(22rem,calc(100vw-2rem))] menu text-sm z-50"></div>
@@ -66,7 +67,7 @@
                                 <i class="fas fa-chevron-down text-sm transition-transform duration-200"
                                     id="dropdownIcon"></i>
                             </button>
-                            <script src="/Osint-ToolKit-demo/static/js/investigation_name.js"></script>
+                            <script src="/Osint-ToolKit-demo/static/js/investigation_name.js?v=54b668b395"></script>
 
                             <!-- Dropdown Menu -->
                             <div id="investigationsDropdownMenu"
@@ -112,7 +113,7 @@
                         </div>
 
                         <!-- Added quick notes button -->
-                        <button type="button" data-click="toggleNoteSidebar" title="Quick notes (Ctrl+K)" aria-label="Quick notes"
+                        <button type="button" data-click="toggleNoteSidebar" title="Quick notes (Alt+N)" aria-label="Quick notes"
                             class="flex items-center space-x-2 p-2 -m-2 hover:text-purple-400 transition-colors">
                             <i class="fas fa-sticky-note text-lg" aria-hidden="true"></i>
                             <span class="hidden lg:inline">Notes</span>
@@ -162,6 +163,11 @@
             <input type="checkbox" id="checkMailboxes" class="accent-purple-500">
             <span>Also check email providers <span class="text-gray-500">(gmail.com, outlook.com, yahoo.com, mail.ru…)</span></span>
         </label>
+        <label id="deepOption" class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer w-fit">
+            <input type="checkbox" id="deepSearch" class="accent-purple-500">
+            <span>Deep search <span class="text-gray-500">(also thousands of small sites and forums from Maigret's list; slower)</span></span>
+        </label>
+        <p id="usernameSites" class="text-xs text-gray-500"></p>
     </div>
 
     <div class="username-status-row">
@@ -334,7 +340,7 @@
             </div>
             <div class="space-y-4">
                 <div class="flex items-center space-x-4">
-                    <img id="updateAuthorAvatar" class="w-12 h-12 rounded-full" src="/Osint-ToolKit-demo/static/avatar_placeholder.png" alt="Author avatar">
+                    <img id="updateAuthorAvatar" class="w-12 h-12 rounded-full" src="/Osint-ToolKit-demo/static/avatar_placeholder.png?v=668e72d7d0" alt="Author avatar">
                     <div>
                         <h3 id="updateAuthorName" class="font-semibold"></h3>
                         <p id="updateDate" class="text-sm text-gray-400"></p>
@@ -398,18 +404,29 @@
 
     <!-- main.js is a module (deferred); the scripts after it are deferred too, so they run
          in this order once the page is parsed, after main.js has set the shared globals -->
-    <script type="module" src="/Osint-ToolKit-demo/static/js/main.js"></script>
+    <script type="module" src="/Osint-ToolKit-demo/static/js/main.js?v=a8ac4fdf0b"></script>
     <!-- Shared by result views and notes (snapshots of results render like the investigation page) -->
-    <script defer src="/Osint-ToolKit-demo/static/js/masonry.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/oi_cards.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/ghunt_cards.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/result_renderers.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/plugin_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/masonry.js?v=b7e2b9f42f"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/oi_cards.js?v=92ca715206"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/ghunt_cards.js?v=830d464ac8"></script>
+    <!-- the views first: result_renderers.js lists them by module -->
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/added.js?v=bb7676d169"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/web.js?v=9568cec706"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/domains.js?v=5997b47ebd"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/accounts.js?v=7ecacc4285"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/people.js?v=a5b4cee0a7"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/oathnet.js?v=87e33c6284"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/result_renderers.js?v=0fcc159fb7"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/plugin_cards.js?v=6612ac8df6"></script>
     <script defer src="/Osint-ToolKit-demo/api/plugins/client.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/notes.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/notes.js?v=7a062bbcc1"></script>
     
     
-<script defer src="/Osint-ToolKit-demo/static/js/services/username.js"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/services/username.js?v=4e20886a59"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/services/username_mailboxes.js?v=34ea9b42fc"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/services/username_cards.js?v=1053595194"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/services/username_profile.js?v=8be343bbab"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/services/username_clues.js?v=cb2c17db65"></script>
 
 </body>
 

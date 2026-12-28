@@ -10,12 +10,46 @@ const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 const motion = (ms) => (REDUCED_MOTION.matches ? 0 : ms);
 
 // 32 hex characters (crypto.randomUUID needs https; the app is often opened over plain http)
-function newId(prefix) {
+export function newId(prefix) {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     return prefix + [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 const isIdentifierType = (type) => type in (window.ENTITY_LABELS || {});
+// an identifier type, and the value has its shape (a masked j***@mail.com or +4*****74 doesn't)
+const fitsType = (type, value) => isIdentifierType(type) && !!window.pivotTypeFor(type, value);
+
+// A record's field as a node of its own: the identifier the field name or the value says
+// (masked ones too: drawn as that type, not looked up or added to the case), else a place,
+// an organisation, a date, or a note
+const SECRET_FIELD = /pass(word|wd|code)?|credential|secret|token|api.?key|cookie|session|hash|salt|\bpin\b|otp|cvv/i;
+const MASKED_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MASKED_PHONE = /^\+?[\d*•x×#.\s()-]{6,}$/i;
+function fieldType(label, value) {
+    const name = String(label).toLowerCase();
+    let type = window.pivotKeyType(label);
+    if (type === 'email' && !value.includes('@')) type = null; // "Email verified: yes"
+    if (type === 'phone' && !(MASKED_PHONE.test(value) && /\d/.test(value))) type = null;
+    if (type && /\s/.test(value) && !['name', 'phone'].includes(type)) type = null;
+    if (!type && MASKED_EMAIL.test(value)) type = 'email';
+    else if (!type && value.startsWith('+') && MASKED_PHONE.test(value) && /\d/.test(value)) type = 'phone';
+    else if (
+        !type &&
+        /^(names?|other names|names on commits|full ?name|real ?name)$/.test(name) &&
+        window.pivotTypeFor('name', value)
+    )
+        type = 'name';
+    else if (!type && /^https?:\/\/\S+$/i.test(value)) type = 'url';
+    if (type) return type;
+    if (/city|country|location|address|region|state|hometown|place|lives|based/.test(name)) return 'location';
+    if (/company|organi[sz]ation|employer|works? at|school|university|college|team/.test(name)) return 'organisation';
+    if (
+        /created|joined|registered|since|last seen|last active|birth|date|updated|breached/.test(name) &&
+        /\d/.test(value)
+    )
+        return 'event';
+    return 'note';
+}
 
 // What a node id says about the node, for nodes that aren't drawn (folded or hidden)
 function describeId(id, manualNodes) {
@@ -68,19 +102,60 @@ export const editing = {
             const node = this.cy.getElementById(id);
             if (node.length && node.data('open')) await this.fold(node, { quiet: true });
         }
-        // opened: in waves, as what they are inside of opens
-        let pending = [...s.expanded];
-        for (let wave = 0; wave < 10 && pending.length; wave++) {
+        // opened: in waves, as what they are inside of opens; the pages of a wave are asked
+        // for four at a time
+        let pending = [...new Set(s.expanded)];
+        const count = pending.length;
+        let failed = 0;
+        // what open() asks the server for (a stashed node comes back from the stash)
+        const asks = (node) =>
+            !this.stash.has(node.id()) &&
+            (node.data('kind') === 'more' ||
+                !['lookup', 'identifier', 'card', 'fact'].includes(node.data('kind')) ||
+                node.data('hidden'));
+        while (pending.length) {
+            const ready = [];
             const later = [];
             for (const id of pending) {
                 const node = this.cy.getElementById(id);
                 if (!node.length) later.push(id);
-                else if (node.data('kind') === 'more') await this.loadMore(node, { quiet: true });
-                else if (!(node.data('open') && node.outgoers('node').length)) await this.open(node, { quiet: true });
+                else if (node.data('kind') === 'more' || !(node.data('open') && node.outgoers('node').length))
+                    ready.push(node);
             }
-            if (later.length === pending.length) break;
+            if (!ready.length) break;
+            for (let i = 0; i < ready.length; i += 4) {
+                if (count > 8)
+                    this.show(`Restoring the graph · ${count - later.length - ready.length + i} of ${count}`);
+                const batch = ready.slice(i, i + 4);
+                const pages = await Promise.all(
+                    batch.map((node) =>
+                        asks(node) ? this.api('graph/expand', { node: node.id() }).catch(() => false) : null
+                    )
+                );
+                this.cy.startBatch();
+                try {
+                    for (const [j, node] of batch.entries()) {
+                        if (node.removed()) continue;
+                        if (pages[j] === false) {
+                            failed++;
+                            continue;
+                        }
+                        const options = { quiet: true, prefetched: pages[j] };
+                        if (node.data('kind') === 'more') await this.loadMore(node, options);
+                        else await this.open(node, options);
+                    }
+                } finally {
+                    this.cy.endBatch();
+                }
+            }
             pending = later;
         }
+        this.show('');
+        if (failed)
+            window.showTemporaryNotification?.(
+                `${failed} of the opened branches could not be opened again. Reload the graph to try again.`,
+                'error'
+            );
         this.applyVisibility();
     },
 
@@ -146,6 +221,7 @@ export const editing = {
                 undo: () => this.showNodes(ids, { record: false }),
                 redo: () => this.hideNodes(ids, list, { record: false }),
             });
+        this.redrawChips(ids);
         this.applyVisibility();
         this.afterVisibilityChange();
         if (record && list === 'removed')
@@ -166,11 +242,13 @@ export const editing = {
             this.history.push({
                 undo: () => {
                     this.state.change((s) => Object.assign(s, before));
+                    this.redrawChips(ids);
                     this.applyVisibility();
                     this.afterVisibilityChange();
                 },
                 redo: () => this.showNodes(ids, { record: false }),
             });
+        this.redrawChips(ids);
         const wasHidden = this.cy.elements('.is-hidden');
         this.applyVisibility();
         const back = wasHidden.filter((n) => n.isNode() && !n.hasClass('is-hidden'));
@@ -186,6 +264,14 @@ export const editing = {
                 )
             );
         back.removeStyle('opacity');
+    },
+
+    // Cards that hold one of ``ids``: with or without it now
+    redrawChips(ids) {
+        const gone = new Set(ids);
+        this.cy.nodes('[kind = "card"]').forEach((n) => {
+            if (n.data('holds')?.some((c) => gone.has(c.id))) this.setData(n, {});
+        });
     },
 
     async afterVisibilityChange() {
@@ -206,11 +292,12 @@ export const editing = {
     updateToolbar() {
         const s = this.state.data;
         const count = s.hidden.length + s.removed.length;
-        const counter = this.root.querySelector('[data-tray-count]');
-        counter.textContent = count ? String(count) : '';
-        this.root.querySelector('[data-tray-button]').title = count
-            ? `Hidden and removed nodes (${count})`
-            : 'Hidden and removed nodes (none)';
+        // the count is in the "more" menu (moreMenu, chrome.js)
+        const more = this.root.querySelector('[data-graph="moreMenu"]');
+        more.title = count
+            ? `More: add, link, tidy, ${count} hidden or removed… (M)`
+            : 'More: add, link, tidy, hidden nodes… (M)';
+        more.setAttribute('aria-label', more.title);
         this.root.querySelector('[data-graph="undo"]').disabled = !this.history.done.length;
         this.root.querySelector('[data-graph="redo"]').disabled = !this.history.undone.length;
         const web = this.layoutName() === 'web';
@@ -345,6 +432,8 @@ export const editing = {
                 ]);
             return;
         }
+        const chip = this.chipAt(node, e.position);
+        if (chip && !chip.more) return this.chipMenu(node, chip, this.pointAt(e));
         const targets = this.selectedOr(node);
         const many = targets.length > 1;
         const ids = targets.map((n) => n.id());
@@ -393,7 +482,7 @@ export const editing = {
                 icon: 'fa-pencil-alt',
                 onClick: () => this.nodeDialog({ editing: node.id() }),
             });
-            if (isIdentifierType(node.data('type')))
+            if (this.canAddToCase(node.id()))
                 items.push({
                     label: 'Add to the investigation…',
                     icon: 'fa-plus-circle',
@@ -421,6 +510,13 @@ export const editing = {
                 danger: true,
                 onClick: () => this.deleteManualNode(node.id()),
             });
+        if (node.data('by_hand'))
+            items.push({
+                label: 'Delete it from the investigation…',
+                icon: 'fa-trash',
+                danger: true,
+                onClick: () => this.deleteResults(node),
+            });
         if (kind === 'lookup' && !many) {
             const runs = node.data('runs') || [];
             // only whole results can be deleted (a follow-up goes with the result it is in)
@@ -444,7 +540,7 @@ export const editing = {
         const s = this.state.data;
         const gone = s.hidden.length + s.removed.length;
         window.openContextMenu(this.pointAt(e), [
-            { label: 'Add a node here…', icon: 'fa-plus', onClick: () => this.nodeDialog({ at }) },
+            { label: 'Add here… (T)', icon: 'fa-plus', onClick: () => setTimeout(() => this.openAdd({ at })) },
             ...(gone
                 ? [{ label: `Hidden and removed (${gone})`, icon: 'fa-eye', onClick: () => this.toggleTray() }]
                 : []),
@@ -455,7 +551,14 @@ export const editing = {
     // The graph's keys, wherever the focus is while the graph is on screen: not while typing,
     // or while a dialog or a menu is open (they have their own keys)
     keysLive(e) {
-        if (!this.cy || !this.root.isConnected || this.root.closest('.hidden') || !this.root.offsetParent) return false;
+        if (
+            this.restoring ||
+            !this.cy ||
+            !this.root.isConnected ||
+            this.root.closest('.hidden') ||
+            !this.root.offsetParent
+        )
+            return false;
         const target = e.target instanceof Element ? e.target : null;
         if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return false;
         return !document.querySelector(
@@ -467,6 +570,13 @@ export const editing = {
         if (!this.keysLive(e)) return;
         const mod = e.ctrlKey || e.metaKey;
         const key = e.key.toLowerCase();
+        // the toolbar's other actions (Firefox keeps Ctrl+Shift+K for its console: M there)
+        if ((key === 'm' && !mod && !e.altKey) || (mod && e.shiftKey && key === 'k')) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.moreMenu(this.root.querySelector('[data-graph="moreMenu"]'));
+            return;
+        }
         const selected = this.cy?.$('node:selected') || [];
         let handled = true;
         // Space: held and dragged it moves the graph, pressed it opens or folds (onKeyUp)
@@ -492,6 +602,16 @@ export const editing = {
                 selected.map((n) => n.id()),
                 'removed'
             );
+        else if (key === 't') this.openAdd();
+        // the next step from the selected node (Tab on a button or a field moves on, as ever)
+        else if (
+            key === 'tab' &&
+            !e.shiftKey &&
+            selected.length === 1 &&
+            selected.data('kind') !== 'more' &&
+            !e.target.closest?.('button, a, input, select, textarea')
+        )
+            this.openStep(selected);
         else if (key === 'n') this.nodeDialog({});
         else if (key === 'w') this.toggleSummary();
         // leads (leads.js): the next one, a dead end, look it up (Enter on a button presses it)
@@ -630,12 +750,32 @@ export const editing = {
         return true;
     },
 
+    // A link to what nothing found (a starting point, a node of the analyst's own) makes it a
+    // step from where the link comes from: it takes its place in the tree
     addLink(edge, { record = true } = {}) {
+        const target = this.cy.getElementById(edge.target);
+        const loose = target.data('root') || target.data('kind') === 'manual';
+        const place = loose && this.pinnedIds().includes(edge.target) ? this.state.data.positions[edge.target] : null;
+        const pin = (on) => {
+            this.state.change((s) => {
+                s.pinned = (s.pinned ?? Object.keys(s.positions)).filter((id) => id !== edge.target);
+                if (on) {
+                    s.pinned.push(edge.target);
+                    s.positions[edge.target] = place;
+                } else delete s.positions[edge.target];
+            });
+            this.cy.getElementById(edge.target).data('pinned', on);
+        };
+        if (place) pin(false);
         this.state.change((s) => s.manual_edges.push(edge));
         this.attachManualEdges();
+        this.relayout({ anchor: edge.source });
         if (record)
             this.history.push({
-                undo: () => this.deleteLink(edge.id, { record: false }),
+                undo: () => {
+                    if (place) pin(true);
+                    this.deleteLink(edge.id, { record: false });
+                },
                 redo: () => this.addLink(edge, { record: false }),
             });
     },
@@ -647,6 +787,7 @@ export const editing = {
             s.manual_edges = s.manual_edges.filter((e) => e.id !== id);
         });
         this.cy.getElementById(id).remove();
+        this.relayout({ anchor: edge.source });
         if (record)
             this.history.push({
                 undo: () => this.addLink(edge, { record: false }),
@@ -672,9 +813,36 @@ export const editing = {
     // -----------------------------------------------------------------------
     // Nodes added by the analyst
     // -----------------------------------------------------------------------
+    // One to the right of ``from``, linked to it: the next step of the trail (Tab)
+    addStep(node, from) {
+        if (!this.cy.getElementById(from).length) throw new Error('That node is no longer on the graph');
+        const edge = { id: newId('l:'), source: from, target: node.id, label: '' };
+        const apply = () => {
+            this.state.change((s) => {
+                s.manual_nodes.push(node);
+                s.manual_edges.push(edge);
+            });
+            this.cy.add({ group: 'nodes', data: this.nodeData({ ...node, kind: 'manual' }) });
+            this.attachManualEdges();
+            this.show('');
+            this.updateStats();
+            this.cy.$(':selected').unselect();
+            this.cy.getElementById(node.id).select();
+            return this.relayout({ anchor: from, grown: new Set([node.id]) });
+        };
+        const undo = () => {
+            this.deleteManualNode(node.id, { record: false });
+            return this.relayout({ anchor: from });
+        };
+        this.history.push({ undo, redo: apply });
+        return apply();
+    },
+
     addManualNode(node, at, { record = true } = {}) {
         this.state.change((s) => {
             s.manual_nodes.push(node);
+            // it stays where it was put
+            s.pinned = [...(s.pinned ?? Object.keys(s.positions)).filter((id) => id !== node.id), node.id];
             s.positions[node.id] = [Math.round(at.x), Math.round(at.y)];
         });
         const added = this.cy.add({
@@ -715,7 +883,7 @@ export const editing = {
         const node = this.cy.getElementById(id);
         if (node.length) {
             const { order } = node.data();
-            node.data({ ...this.nodeData({ ...after, kind: 'manual' }), order, pinned: true });
+            node.data({ picture: null, ...this.nodeData({ ...after, kind: 'manual' }), order, pinned: true });
         }
         if (this.panelNode === id) this.openPanel(node);
         if (record)
@@ -723,6 +891,143 @@ export const editing = {
                 undo: () => this.updateManualNode(id, before, { record: false }),
                 redo: () => this.updateManualNode(id, after, { record: false }),
             });
+    },
+
+    // -----------------------------------------------------------------------
+    // A record's fields as nodes (the panel's "Add fields to the graph")
+    // -----------------------------------------------------------------------
+    // The record's facts that can be added: each with the type it would get, and why not
+    // when it can't (already added from here, or already on the graph as an identifier)
+    fieldChoices(card, details = {}) {
+        const { manual_nodes, manual_edges } = this.state.data;
+        const byId = new Map(manual_nodes.map((n) => [n.id, n]));
+        const norm = (value) => String(value).trim().toLowerCase();
+        const added = new Set(
+            manual_edges
+                .filter((e) => e.source === card.id && byId.has(e.target))
+                .map((e) => `${norm(e.label)}\n${norm(byId.get(e.target).note || byId.get(e.target).label)}`)
+        );
+        const drawn = new Set(
+            [...(details.exposed || []), ...(details.identifiers || [])].flatMap((x) =>
+                [x.value, x.display].filter(Boolean).map(norm)
+            )
+        );
+        const seen = new Set();
+        const choices = [];
+        for (const [field, raw] of card.facts || []) {
+            const label = String(field ?? '').trim();
+            const value = String(raw ?? '').trim();
+            const key = `${norm(label)}\n${norm(value)}`;
+            if (!label || !value || value.length > 5000 || SECRET_FIELD.test(label) || seen.has(key)) continue;
+            seen.add(key);
+            const type = fieldType(label, value);
+            choices.push({
+                label,
+                value,
+                type,
+                masked: isIdentifierType(type) && !fitsType(type, value),
+                why: added.has(key) ? 'Already added' : drawn.has(norm(value)) ? 'On the graph' : '',
+            });
+        }
+        return choices;
+    },
+
+    // one of the analyst's nodes that is a whole identifier (not masked)
+    canAddToCase(id) {
+        const node = this.state.data.manual_nodes.find((n) => n.id === id);
+        return !!node && fitsType(node.type, node.label);
+    },
+
+    addFieldsDialog(card, details) {
+        const choices = this.fieldChoices(card, details);
+        const options = (chosen) =>
+            `<optgroup label="Identifier">${Object.entries(window.ENTITY_LABELS || {})
+                .map(([v, l]) => `<option value="${attr(v)}" ${v === chosen ? 'selected' : ''}>${esc(l)}</option>`)
+                .join('')}</optgroup><optgroup label="Your own">${Object.entries(MANUAL_TYPES)
+                .filter(([v]) => v !== 'image')
+                .map(
+                    ([v, t]) => `<option value="${attr(v)}" ${v === chosen ? 'selected' : ''}>${esc(t.label)}</option>`
+                )
+                .join('')}</optgroup>`;
+        const rows = choices
+            .map(
+                (c, i) => `
+            <div class="flex items-start gap-3 py-2 border-b border-gray-800 last:border-0">
+                <input type="checkbox" name="pick" value="${i}" class="pick-box mt-1" aria-label="Add ${attr(c.label)}" ${c.why ? 'disabled' : ''}>
+                <div class="min-w-0 flex-1 ${c.why ? 'opacity-50' : ''}">
+                    <div class="text-xs text-gray-500">${esc(c.label)}${c.why ? ` · ${esc(c.why)}` : ''}${c.masked ? ' <span class="tag">masked</span>' : ''}</div>
+                    <div class="text-sm text-gray-200 break-all">${esc(c.value)}</div>
+                </div>
+                <select name="type${i}" aria-label="Add it as" class="field field-sm w-36 shrink-0" ${c.why ? 'disabled' : ''}>${options(c.type)}</select>
+            </div>`
+            )
+            .join('');
+        const form = this.dialog(
+            'Add fields to the graph',
+            `<p class="text-sm text-gray-400">Each one becomes a node linked to this record, as the type next to it. The saved result doesn't change.</p>
+            <div class="max-h-[55vh] overflow-y-auto custom-scrollbar pr-1">${rows}</div>`,
+            (f) =>
+                this.addFieldNodes(
+                    card.id,
+                    [...f.querySelectorAll('[name="pick"]:checked')].map((box) => ({
+                        ...choices[box.value],
+                        type: f.elements[`type${box.value}`].value,
+                    }))
+                ),
+            { submit: 'Add' }
+        );
+        const submit = form.querySelector('[type="submit"]');
+        const count = () => {
+            const n = form.querySelectorAll('[name="pick"]:checked').length;
+            submit.disabled = !n;
+            submit.textContent = n ? `Add ${n}` : 'Add';
+        };
+        // choosing a type ticks the field
+        form.addEventListener('change', (e) => {
+            const select = e.target.closest('select');
+            if (select) select.parentElement.querySelector('[name="pick"]').checked = true;
+            count();
+        });
+        count();
+    },
+
+    // One node per field, linked from the record by the field's name; one step of undo
+    addFieldNodes(source, fields) {
+        const s = this.state.data;
+        if (!fields.length) throw new Error('Tick the fields to add');
+        if (!this.cy.getElementById(source).length) throw new Error('The record is no longer on the graph');
+        if (s.manual_nodes.length + fields.length > 1000 || s.manual_edges.length + fields.length > 2000)
+            throw new Error('A graph holds up to 1,000 nodes and 2,000 links of your own');
+        const nodes = fields.map(({ type, value }) => ({
+            id: newId('m:'),
+            type,
+            label: value.length <= 200 ? value : [...value].slice(0, 199).join('') + '…',
+            note: value.length > 200 ? value : '',
+        }));
+        const edges = fields.map(({ label }, i) => ({
+            id: newId('l:'),
+            source,
+            target: nodes[i].id,
+            label: label.slice(0, 200),
+        }));
+        const apply = () => {
+            this.state.change((state) => {
+                state.manual_nodes.push(...nodes);
+                state.manual_edges.push(...edges);
+            });
+            this.cy.batch(() => {
+                this.cy.add(nodes.map((n) => ({ group: 'nodes', data: this.nodeData({ ...n, kind: 'manual' }) })));
+                this.attachManualEdges();
+            });
+            this.updateStats();
+            return this.relayout({ anchor: source, grown: new Set(nodes.map((n) => n.id)) });
+        };
+        const undo = () => {
+            for (const node of nodes) this.deleteManualNode(node.id, { record: false });
+            return this.relayout({ anchor: source });
+        };
+        this.history.push({ undo, redo: apply });
+        return apply();
     },
 
     deleteManualNode(id, { record = true } = {}) {
@@ -753,9 +1058,9 @@ export const editing = {
 
     // The lookup's results go too (they can't be brought back): the app's own delete
     async deleteResults(node) {
-        const runs = node.data('runs') || [];
+        const runs = node.data('runs') || (node.data('result_ids') || []).map((id) => ({ result_id: id }));
         const ok = await window.appConfirm(
-            `${runs.length > 1 ? `All ${runs.length} runs of this lookup are` : 'This result is'} deleted from the investigation, with what only ${runs.length > 1 ? 'they' : 'it'} found. This can't be undone.`,
+            `${node.data('by_hand') ? 'What you added is' : runs.length > 1 ? `All ${runs.length} runs of this lookup are` : 'This result is'} deleted from the investigation, with what only ${runs.length > 1 ? 'they' : 'it'} found. This can't be undone.`,
             { title: 'Delete the result?', confirmLabel: 'Delete', danger: true }
         );
         if (!ok) return;
@@ -779,7 +1084,8 @@ export const editing = {
     // -----------------------------------------------------------------------
     // Dialogs: a node (new or the analyst's own), a link's label
     // -----------------------------------------------------------------------
-    dialog(title, body, onSubmit) {
+    // submit: the button's label; onSubmit null: no button (Close only)
+    dialog(title, body, onSubmit, { submit = 'Save' } = {}) {
         document.getElementById('graphDialog')?.remove();
         const before = document.activeElement;
         const overlay = document.createElement('div');
@@ -796,8 +1102,8 @@ export const editing = {
                 ${body}
                 <p data-dialog-error class="hidden text-sm text-red-400"></p>
                 <div class="flex justify-end gap-3 pt-3 border-t border-gray-800">
-                    <button type="button" data-dialog-close class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg">Cancel</button>
-                    <button type="submit" class="px-5 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-medium rounded-lg">Save</button>
+                    <button type="button" data-dialog-close class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg">${onSubmit ? 'Cancel' : 'Close'}</button>
+                    ${onSubmit ? `<button type="submit" class="px-5 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-medium rounded-lg">${esc(submit)}</button>` : ''}
                 </div>
             </form>`;
         const close = () => {
@@ -816,6 +1122,7 @@ export const editing = {
         });
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (!onSubmit) return;
             const error = form.querySelector('[data-dialog-error]');
             const submit = form.querySelector('[type="submit"]');
             submit.disabled = true;
@@ -863,13 +1170,13 @@ export const editing = {
     },
 
     // nodeDialog({}) adds a node at the middle of the screen; {at} adds it there;
-    // {editing: id} edits the analyst's node; addToCase: ticked from the start
-    nodeDialog({ at = null, editing = null, addToCase = false } = {}) {
+    // type, label: filled in; {editing: id} edits the analyst's node; addToCase: ticked from the start
+    nodeDialog({ at = null, editing = null, addToCase = false, type = null, label = '', from = null } = {}) {
         const current = editing ? this.state.data.manual_nodes.find((n) => n.id === editing) : null;
         const field =
             'w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500';
         const option = (value, label) =>
-            `<option value="${attr(value)}" ${(current?.type || 'person') === value ? 'selected' : ''}>${esc(label)}</option>`;
+            `<option value="${attr(value)}" ${(current?.type || type || 'person') === value ? 'selected' : ''}>${esc(label)}</option>`;
         const ownTypes = Object.entries(MANUAL_TYPES)
             .map(([value, t]) => option(value, t.label))
             .join('');
@@ -888,11 +1195,11 @@ export const editing = {
                 </div>
                 <div>
                     <label for="graphNodeColor" class="block text-sm text-gray-300 mb-1">Colour</label>
-                    <input id="graphNodeColor" name="color" type="color" value="${attr(current?.color || typeColor(current?.type || 'person'))}" class="h-[42px] w-full bg-gray-950 border border-gray-700 rounded-lg px-1">
+                    <input id="graphNodeColor" name="color" type="color" value="${attr(current?.color || typeColor(current?.type || type || 'person'))}" class="h-[42px] w-full bg-gray-950 border border-gray-700 rounded-lg px-1">
                 </div>
                 <div class="sm:col-span-2">
                     <label for="graphNodeLabel" class="block text-sm text-gray-300 mb-1">Label</label>
-                    <input id="graphNodeLabel" name="label" required maxlength="200" value="${attr(current?.label || '')}" placeholder="A name, an address, the value of an identifier" class="${field}">
+                    <input id="graphNodeLabel" name="label" required maxlength="200" value="${attr(current?.label || label.slice(0, 200))}" placeholder="A name, an address, the value of an identifier" class="${field}">
                 </div>
                 <div class="sm:col-span-2">
                     <label for="graphNodeNote" class="block text-sm text-gray-300 mb-1">Note <span class="text-gray-500">(optional)</span></label>
@@ -935,6 +1242,7 @@ export const editing = {
                 if (isIdentifierType(type) && f.elements.addToCase.checked)
                     return this.addToInvestigation(values, place, current?.id);
                 if (current) this.updateManualNode(current.id, values);
+                else if (from) await this.addStep({ id: newId('m:'), ...values }, from);
                 else this.addManualNode({ id: newId('m:'), ...values }, place);
             }
         );
@@ -957,22 +1265,6 @@ export const editing = {
         const pan = this.cy.pan();
         const zoom = this.cy.zoom();
         return { x: (this.canvas.clientWidth / 2 - pan.x) / zoom, y: (this.canvas.clientHeight / 2 - pan.y) / zoom };
-    },
-
-    // The nearest place around ``at`` with no node on it (a new node never lands on another)
-    freeSpot(at) {
-        const taken = this.cy
-            .nodes()
-            .not(OFF)
-            .map((n) => n.position());
-        const clear = (p) => taken.every((q) => Math.abs(p.x - q.x) > 150 || Math.abs(p.y - q.y) > 64);
-        for (let ring = 0; ring < 12; ring++)
-            for (let step = 0; step < Math.max(1, ring * 8); step++) {
-                const angle = (2 * Math.PI * step) / Math.max(1, ring * 8);
-                const p = { x: at.x + ring * 80 * Math.cos(angle), y: at.y + ring * 60 * Math.sin(angle) };
-                if (clear(p)) return p;
-            }
-        return at;
     },
 
     // Two selected nodes in the order they were clicked (the link goes from the first)
@@ -1002,6 +1294,7 @@ export const editing = {
         const body = new FormData();
         body.append('title', `${typeName(values.type)} added in the graph`);
         body.append('identifiers', values.label);
+        body.append('type', values.type);
         if (values.note) body.append('text', values.note);
         if (values.url) body.append('url', values.url);
         const response = await fetch(`${base}/manual`, { method: 'POST', body });
@@ -1020,7 +1313,10 @@ export const editing = {
         }
         const id = `e:${entity.key}`;
         this.state.change((s) => {
+            s.pinned = [...(s.pinned ?? Object.keys(s.positions)).filter((x) => x !== id && x !== replacing), id];
             s.positions[id] = [Math.round(place.x), Math.round(place.y)];
+            // a node of its own, whatever record holds it too
+            if (!s.pulled.includes(id)) s.pulled.push(id);
             if (replacing) {
                 s.manual_nodes = s.manual_nodes.filter((n) => n.id !== replacing);
                 s.manual_edges = s.manual_edges.map((e) => ({
@@ -1038,7 +1334,8 @@ export const editing = {
         );
         await this.state.flush();
         await this.load();
-        this.focusNode(id);
+        await this.revealNode(id);
         window.showTemporaryNotification?.(`${typeName(entity.type)} added to the investigation`);
+        return id;
     },
 };

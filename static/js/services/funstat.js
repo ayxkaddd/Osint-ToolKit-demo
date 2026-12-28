@@ -7,10 +7,10 @@
         try {
             const t = await nativeFetch('/Osint-ToolKit-demo/funstat/bot/balance').then((r) => r.json());
             if (t.balance === null || t.balance === undefined) return;
-            document.getElementById('apiBalance').textContent = Number(t.balance).toLocaleString(undefined, {
+            document.getElementById('apiBalance').textContent = `${Number(t.balance).toLocaleString(undefined, {
                 maximumFractionDigits: 2,
-            });
-            document.getElementById('apiLastCost').textContent = t.last_cost ? `last request: ${t.last_cost}` : '';
+            })} credits`;
+            document.getElementById('apiLastCost').textContent = t.last_cost ? `· last request ${t.last_cost}` : '';
         } catch (e) {
             /* badge is informational */
         }
@@ -45,6 +45,10 @@ window.loadResultIntoView = function (data, record) {
         enableUserActions();
         const stats = child('stats') || child('stats_min');
         if (stats) displayUserStats(stats.result, stats.method_name === 'stats');
+        const minimal = child('stats_min');
+        if (minimal) showKnownCounts(minimal.result);
+        const reputation = child('reputation');
+        if (reputation) showReputation(reputation.result);
         const groups = child('groups');
         if (groups) displayUserGroups(groups.result);
         const all = child('all_messages');
@@ -59,6 +63,16 @@ window.loadResultIntoView = function (data, record) {
         }
         const history = child('names_and_usernames_history');
         if (history) renderUserHistoryModal(history.result);
+        const people = child('common_groups_stat');
+        if (people) displayCommonGroupsStat(people.result);
+        children
+            .filter((c) => c.method_name === 'common_groups')
+            .forEach((c) => {
+                const ids = ((c.parameters || {}).kwargs || {}).id || [];
+                displaySharedGroups(c.result, ids.find((i) => String(i) !== String(currentUserId)) || '?');
+            });
+        const stickers = child('stickers');
+        if (stickers) displayStickers(stickers.result);
     } else if (method === 'lookup_group') {
         switchTab('group');
         currentGroupId = (record.parameters.kwargs || {}).group_id;
@@ -70,29 +84,17 @@ window.loadResultIntoView = function (data, record) {
     } else if (method === 'search_text') {
         switchTab('text');
         displayTextResults(data);
+    } else if (method === 'username_usage') {
+        switchTab('username');
+        const username = ((record.parameters || {}).kwargs || {}).username;
+        if (username) document.getElementById('usernameSearchInput').value = username;
+        displayUsernameResults(data);
     } else {
         window.showSavedResultFallback(record);
     }
 };
 
 document.getElementById('userSearchInput').addEventListener('input', detectUserSearchType);
-
-// Platform patterns for link detection
-const PLATFORM_PATTERNS = [
-    { pattern: /(vm\.tiktok\.com|vt\.tiktok\.com|tiktok\.com\/t)\/[A-Za-z0-9]+/, platform: 'tiktok' },
-    { pattern: /chatgpt\.com\/share\/[a-f0-9-]+/, platform: 'chatgpt' },
-    { pattern: /(discord\.com\/invite|discord\.gg)\/[a-zA-Z0-9]+/, platform: 'discord' },
-    { pattern: /instagram\.com\/(reel|p)\/[A-Za-z0-9_-]+/, platform: 'instagram' },
-    { pattern: /sharepoint\.com\/:[a-z]:\/g\/personal\/[^\/]+\//, platform: 'microsoft' },
-    { pattern: /perplexity\.ai\/search\/[A-Za-z0-9._-]+/, platform: 'perplexity' },
-    { pattern: /pin\.it\/[A-Za-z0-9]+/, platform: 'pinterest' },
-    { pattern: /substack\.com\/@[^\/]+\/note\//, platform: 'substack' },
-    { pattern: /suno\.com\/s\/[A-Za-z0-9]+/, platform: 'suno' },
-    { pattern: /t\.me\/joinchat\/[A-Za-z0-9_-]+/, platform: 'telegram' },
-];
-
-// Store enriched links data
-window.enrichedLinksData = [];
 
 let currentUserId = null;
 let currentGroupId = null;
@@ -225,34 +227,9 @@ function closeContextModal() {
 }
 
 // NEW: Toast notification function
+// The shared notification (main.js); kept under this name for the page's many calls
 function showToast(message, type = 'info') {
-    const container = document.getElementById('toastContainer');
-    const toast = document.createElement('div');
-
-    const icons = {
-        success: 'fa-check-circle text-green-400',
-        error: 'fa-exclamation-circle text-red-400',
-        info: 'fa-info-circle text-blue-400',
-    };
-
-    toast.className = `toast toast-${type}`;
-    toast.innerHTML = `
-        <i class="fas ${icons[type]} text-xl"></i>
-        <div class="flex-1">
-            <p class="text-white font-medium">${escapeHtml(message)}</p>
-        </div>
-        <button type="button" data-click="removeParent" class="text-gray-400 hover:text-white transition-colors">
-            <i class="fas fa-times"></i>
-        </button>
-    `;
-
-    container.appendChild(toast);
-
-    // Auto-remove after 5 seconds
-    setTimeout(() => {
-        toast.classList.add('removing');
-        setTimeout(() => toast.remove(), 300);
-    }, 5000);
+    showTemporaryNotification(message, type === 'success' || type === 'error' ? type : 'info');
 }
 
 // NEW: Copy to clipboard function
@@ -605,7 +582,7 @@ function displayContextModal(context, chatUsername) {
 
     // Previous messages
     if (context.previous_messages && context.previous_messages.length > 0) {
-        html += `<div class="context-section-header"><i class="fas fa-arrow-up mr-1"></i> Previous Messages (${escapeHtml(context.previous_messages.length)})</div>`;
+        html += `<div class="context-section-header"><i class="fas fa-arrow-up mr-1"></i> Previous messages (${escapeHtml(context.previous_messages.length)})</div>`;
         context.previous_messages.forEach((msg) => {
             html += formatContextMessage(msg);
         });
@@ -640,511 +617,39 @@ function displayContextModal(context, chatUsername) {
     modal.classList.remove('hidden');
 }
 
-// Extract matching links from messages
-function extractLinksFromMessages(messages) {
-    const links = new Set();
-    const urlRegex = /https?:\/\/[^\s<>"{}|\\^`\[\]]+/gi;
-
-    messages.forEach((msg) => {
-        const text = msg.text || msg.message || '';
-        const matches = text.match(urlRegex) || [];
-
-        matches.forEach((url) => {
-            for (const { pattern, platform } of PLATFORM_PATTERNS) {
-                if (pattern.test(url)) {
-                    links.add(url);
-                    break;
-                }
-            }
-        });
-    });
-
-    return Array.from(links);
-}
-
-// Enrich links via API
-async function enrichLinks(links) {
-    if (!links || links.length === 0) return [];
-
+// Share links in the messages (a TikTok share link, a Discord invite, a Google Doc...): who
+// shared them, read on the server (services/share_links.py) and shown as in the investigation.
+// A saved lookup's links are read with it (/for-result, whatever the setting); unsaved, here.
+async function processAndEnrichLinks(messages, containerId, response) {
+    const text = messages.map((m) => m.text || m.message || '').join('\n');
+    const lastCard = document.getElementById(containerId)?.querySelector('.result-card:last-child');
+    if (!text.trim() || !lastCard) return;
+    const post = (url, body) =>
+        fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     try {
-        // Group the enrichment under the Funstat user it came from
-        const headers = { 'Content-Type': 'application/json' };
-        if (funstatUserResultId) headers['X-Parent-Result-ID'] = funstatUserResultId;
-        if (funstatUserResultId && funstatSavedInvestigationId)
-            headers['X-Investigation-ID'] = funstatSavedInvestigationId;
-        const response = await fetch('/Osint-ToolKit-demo/api/sharetrace/enrich_links', {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(links),
-        });
-
-        if (!response.ok) {
-            throw new Error(`Failed to enrich links: ${response.status}`);
+        const found = await (await post('/Osint-ToolKit-demo/api/share-link/find', { text })).json();
+        if (!found.links?.length) return;
+        lastCard.querySelector('.share-links-section')?.remove();
+        const section = document.createElement('div');
+        section.className = 'share-links-section mt-6';
+        section.innerHTML = `<div class="loading-line"><i class="fas fa-spinner fa-spin mr-2"></i>Reading ${found.links.length} share link${found.links.length === 1 ? '' : 's'} in the messages…</div>`;
+        lastCard.appendChild(section);
+        const resultId = response?.headers.get('X-Investigation-Result-ID');
+        let results;
+        if (resultId) {
+            const headers = funstatSavedInvestigationId ? { 'X-Investigation-ID': funstatSavedInvestigationId } : {};
+            const answer = await fetch(`/Osint-ToolKit-demo/api/share-link/for-result/${encodeURIComponent(resultId)}`, { headers });
+            results = (await answer.json()).results || [];
+        } else {
+            const answer = await post('/Osint-ToolKit-demo/api/share-link/lookup', { links: found.links });
+            results = answer.ok ? (await answer.json()).results || [] : [];
         }
-
-        const data = await response.json();
-        return data.results || [];
+        section.innerHTML = results.length
+            ? `<h5 class="text-lg font-bold mb-4"><i class="fas fa-share-nodes text-purple-400 mr-2"></i>Share links (${results.length})</h5>${renderShareLink({ results })}`
+            : '';
     } catch (error) {
-        console.error('Error enriching links:', error);
-        return [];
-    }
-}
-
-// Format large numbers
-// HTML: a count from a scraped profile may be any text
-function formatNumber(num) {
-    if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
-    if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
-    return escapeHtml(num?.toString() || '0');
-}
-
-// Display enriched links section
-function displayEnrichedLinks(results) {
-    window.enrichedLinksData = results;
-
-    if (!results || results.length === 0) {
-        return '';
-    }
-
-    // Group results by platform
-    const groupedByPlatform = {};
-    results.forEach((result) => {
-        const platform = result.platform || 'unknown';
-        if (!groupedByPlatform[platform]) {
-            groupedByPlatform[platform] = [];
-        }
-        groupedByPlatform[platform].push(result);
-    });
-
-    let html = `
-        <div class="link-enrichment-section">
-            <h5 class="text-lg font-bold mb-4 flex items-center">
-                <i class="fas fa-link text-purple-400 mr-2"></i>
-                Enriched Links (${results.length})
-            </h5>
-            <div class="space-y-4">
-    `;
-
-    for (const [platform, platformResults] of Object.entries(groupedByPlatform)) {
-        html += `
-            <div class="mb-4">
-                <div class="flex items-center gap-2 mb-3">
-                    <span class="platform-badge platform-${escapeAttr(platform)}">
-                        <i class="${escapeAttr(getPlatformIcon(platform))} mr-1"></i>${escapeHtml(platform)}
-                    </span>
-                    <span class="text-sm text-gray-500">(${platformResults.length} links)</span>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        `;
-
-        platformResults.forEach((result) => {
-            html += renderEnrichedCard(result);
-        });
-
-        html += `
-                </div>
-            </div>
-        `;
-    }
-
-    html += `
-            </div>
-        </div>
-    `;
-
-    return html;
-}
-
-function getPlatformIcon(platform) {
-    const icons = {
-        tiktok: 'fab fa-tiktok',
-        instagram: 'fab fa-instagram',
-        discord: 'fab fa-discord',
-        telegram: 'fab fa-telegram',
-        pinterest: 'fab fa-pinterest',
-        chatgpt: 'fas fa-robot',
-        perplexity: 'fas fa-brain',
-        microsoft: 'fab fa-microsoft',
-        substack: 'fas fa-newspaper',
-        suno: 'fas fa-music',
-    };
-    return icons[platform] || 'fas fa-link';
-}
-
-function renderEnrichedCard(result) {
-    const data = result.data || {};
-    const platform = result.platform || 'unknown';
-
-    if (platform === 'tiktok') {
-        return renderTikTokCard(data);
-    } else if (platform === 'instagram') {
-        return renderInstagramCard(data);
-    } else if (platform === 'discord') {
-        return renderDiscordCard(data);
-    } else if (platform === 'telegram') {
-        return renderTelegramCard(data);
-    } else {
-        return renderGenericCard(data, platform);
-    }
-}
-
-function renderTikTokCard(data) {
-    return `
-        <div class="enriched-link-card rounded-lg p-4">
-            <div class="flex items-start gap-4">
-                ${
-                    data.avatar_url
-                        ? `
-                    <img src="${escapeAttr(safeUrl(data.avatar_url))}" alt="${escapeAttr(data.username)}" data-image-view="" class="enriched-avatar" data-img-error="hideImage">
-                `
-                        : `
-                    <div class="enriched-avatar bg-gray-800 flex items-center justify-center text-2xl">
-                        <i class="fab fa-tiktok"></i>
-                    </div>
-                `
-                }
-                <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-2 mb-1">
-                        <h6 class="font-bold text-white truncate">${escapeHtml(data.nickname || data.username || 'Unknown')}</h6>
-                        ${data.private_account ? '<i class="fas fa-lock text-gray-500 text-xs" title="Private account"></i>' : ''}
-                    </div>
-                    <span class="text-sm text-purple-400 hover:text-purple-300">${data.username ? pivotText('username', data.username, '@' + data.username) : '@unknown'}</span>
-                        <a href="${escapeAttr(safeUrl(data.profile || '#'))}" target="_blank" rel="noopener noreferrer" class="text-sm text-purple-400 hover:text-purple-300 ml-1" title="Open profile"><i class="fas fa-external-link-alt text-[10px]"></i></a>
-                    ${
-                        data.country
-                            ? `
-                        <div class="flex items-center gap-1 mt-1 text-xs text-gray-500">
-                            <i class="fas fa-map-marker-alt"></i>
-                            <span>${escapeHtml(data.country)}</span>
-                        </div>
-                    `
-                            : ''
-                    }
-                    ${
-                        data.signature
-                            ? `
-                        <p class="text-sm text-gray-400 mt-2 line-clamp-2">${escapeHtml(data.signature)}</p>
-                    `
-                            : ''
-                    }
-                </div>
-            </div>
-            
-            <div class="flex flex-wrap gap-2 mt-4">
-                <div class="enriched-stat">
-                    <span class="enriched-stat-value">${formatNumber(data.follower_count)}</span>
-                    <span class="enriched-stat-label">Followers</span>
-                </div>
-                <div class="enriched-stat">
-                    <span class="enriched-stat-value">${formatNumber(data.following_count)}</span>
-                    <span class="enriched-stat-label">Following</span>
-                </div>
-                <div class="enriched-stat">
-                    <span class="enriched-stat-value">${formatNumber(data.heart_count)}</span>
-                    <span class="enriched-stat-label">Likes</span>
-                </div>
-                <div class="enriched-stat">
-                    <span class="enriched-stat-value">${formatNumber(data.video_count)}</span>
-                    <span class="enriched-stat-label">Videos</span>
-                </div>
-            </div>
-
-            ${
-                data.device || data.share_method || data.shared_at
-                    ? `
-                <div class="mt-4 pt-3 border-t border-gray-700/50 flex flex-wrap gap-3 text-xs text-gray-500">
-                    ${data.device ? `<span><i class="fas fa-mobile-alt mr-1"></i>${escapeHtml(data.device)}</span>` : ''}
-                    ${data.share_method ? `<span><i class="fas fa-share mr-1"></i>${escapeHtml(data.share_method)}</span>` : ''}
-                    ${data.shared_at ? `<span><i class="fas fa-clock mr-1"></i>${fmtDateTime(data.shared_at, true)}</span>` : ''}
-                </div>
-            `
-                    : ''
-            }
-            
-            ${
-                data.dm_available !== undefined
-                    ? `
-                <div class="mt-2 text-xs">
-                    ${
-                        data.dm_available
-                            ? '<span class="text-green-400"><i class="fas fa-envelope mr-1"></i>DMs open</span>'
-                            : '<span class="text-gray-500"><i class="fas fa-comment-slash mr-1"></i>DMs closed</span>'
-                    }
-                </div>
-            `
-                    : ''
-            }
-        </div>
-    `;
-}
-
-function renderInstagramCard(data) {
-    return `
-        <div class="enriched-link-card rounded-lg p-4">
-            <div class="flex items-start gap-4">
-                ${
-                    data.avatar_url || data.profile_pic_url
-                        ? `
-                    <img src="${escapeAttr(safeUrl(data.avatar_url || data.profile_pic_url))}" alt="${escapeAttr(data.username)}" data-image-view="" class="enriched-avatar" data-img-error="hideImage">
-                `
-                        : `
-                    <div class="enriched-avatar bg-gray-800 flex items-center justify-center text-2xl">
-                        <i class="fab fa-instagram"></i>
-                    </div>
-                `
-                }
-                <div class="flex-1 min-w-0">
-                    <h6 class="font-bold text-white truncate">${data.full_name ? pivotText('name', data.full_name) : escapeHtml(data.username || 'Unknown')}</h6>
-                    <span class="text-sm text-purple-400 hover:text-purple-300">${data.username ? pivotText('username', data.username, '@' + data.username) : '@unknown'}</span>
-                        <a href="https://instagram.com/${escapeAttr(data.username)}" target="_blank" rel="noopener noreferrer" class="text-sm text-purple-400 hover:text-purple-300 ml-1" title="Open profile"><i class="fas fa-external-link-alt text-[10px]"></i></a>
-                    ${
-                        data.biography || data.bio
-                            ? `
-                        <p class="text-sm text-gray-400 mt-2 line-clamp-2">${escapeHtml(data.biography || data.bio)}</p>
-                    `
-                            : ''
-                    }
-                </div>
-            </div>
-            
-            <div class="flex flex-wrap gap-2 mt-4">
-                ${
-                    data.follower_count !== undefined
-                        ? `
-                    <div class="enriched-stat">
-                        <span class="enriched-stat-value">${formatNumber(data.follower_count)}</span>
-                        <span class="enriched-stat-label">Followers</span>
-                    </div>
-                `
-                        : ''
-                }
-                ${
-                    data.following_count !== undefined
-                        ? `
-                    <div class="enriched-stat">
-                        <span class="enriched-stat-value">${formatNumber(data.following_count)}</span>
-                        <span class="enriched-stat-label">Following</span>
-                    </div>
-                `
-                        : ''
-                }
-                ${
-                    data.media_count !== undefined
-                        ? `
-                    <div class="enriched-stat">
-                        <span class="enriched-stat-value">${formatNumber(data.media_count)}</span>
-                        <span class="enriched-stat-label">Posts</span>
-                    </div>
-                `
-                        : ''
-                }
-            </div>
-        </div>
-    `;
-}
-
-function renderDiscordCard(data) {
-    return `
-        <div class="enriched-link-card rounded-lg p-4">
-            <div class="flex items-start gap-4">
-                ${
-                    data.icon_url || data.avatar_url
-                        ? `
-                    <img src="${escapeAttr(safeUrl(data.icon_url || data.avatar_url))}" alt="${escapeAttr(data.name)}" data-image-view="" class="enriched-avatar" data-img-error="hideImage">
-                `
-                        : `
-                    <div class="enriched-avatar bg-[#5865f2] flex items-center justify-center text-2xl">
-                        <i class="fab fa-discord"></i>
-                    </div>
-                `
-                }
-                <div class="flex-1 min-w-0">
-                    <h6 class="font-bold text-white truncate">${escapeHtml(data.name || data.guild_name || 'Unknown server')}</h6>
-                    ${
-                        data.description
-                            ? `
-                        <p class="text-sm text-gray-400 mt-2 line-clamp-2">${escapeHtml(data.description)}</p>
-                    `
-                            : ''
-                    }
-                </div>
-            </div>
-            
-            <div class="flex flex-wrap gap-2 mt-4">
-                ${
-                    data.member_count !== undefined
-                        ? `
-                    <div class="enriched-stat">
-                        <span class="enriched-stat-value">${formatNumber(data.member_count)}</span>
-                        <span class="enriched-stat-label">Members</span>
-                    </div>
-                `
-                        : ''
-                }
-                ${
-                    data.online_count !== undefined
-                        ? `
-                    <div class="enriched-stat">
-                        <span class="enriched-stat-value">${formatNumber(data.online_count)}</span>
-                        <span class="enriched-stat-label">Online</span>
-                    </div>
-                `
-                        : ''
-                }
-            </div>
-        </div>
-    `;
-}
-
-function renderTelegramCard(data) {
-    return `
-        <div class="enriched-link-card rounded-lg p-4">
-            <div class="flex items-start gap-4">
-                ${
-                    data.avatar_url || data.photo_url
-                        ? `
-                    <img src="${escapeAttr(safeUrl(data.avatar_url || data.photo_url))}" alt="${escapeAttr(data.title)}" data-image-view="" class="enriched-avatar" data-img-error="hideImage">
-                `
-                        : `
-                    <div class="enriched-avatar bg-[#0088cc] flex items-center justify-center text-2xl">
-                        <i class="fab fa-telegram"></i>
-                    </div>
-                `
-                }
-                <div class="flex-1 min-w-0">
-                    <h6 class="font-bold text-white truncate">${escapeHtml(data.title || data.name || 'Unknown')}</h6>
-                    ${
-                        data.username
-                            ? `
-                        <span class="text-sm text-purple-400 hover:text-purple-300">${pivotText('telegram_username', data.username, '@' + data.username)}</span>
-                            <a href="https://t.me/${escapeAttr(data.username)}" target="_blank" rel="noopener noreferrer" class="text-sm text-purple-400 hover:text-purple-300 ml-1" title="Open profile"><i class="fas fa-external-link-alt text-[10px]"></i></a>
-                    `
-                            : ''
-                    }
-                    ${
-                        data.description || data.about
-                            ? `
-                        <p class="text-sm text-gray-400 mt-2 line-clamp-2">${escapeHtml(data.description || data.about)}</p>
-                    `
-                            : ''
-                    }
-                </div>
-            </div>
-            
-            <div class="flex flex-wrap gap-2 mt-4">
-                ${
-                    data.member_count !== undefined
-                        ? `
-                    <div class="enriched-stat">
-                        <span class="enriched-stat-value">${formatNumber(data.member_count)}</span>
-                        <span class="enriched-stat-label">Members</span>
-                    </div>
-                `
-                        : ''
-                }
-            </div>
-        </div>
-    `;
-}
-
-function renderGenericCard(data, platform) {
-    const title = data.title || data.name || data.username || 'Unknown';
-    const description = data.description || data.bio || data.about || data.signature || '';
-    const url = data.url || data.profile || data.link || '#';
-
-    return `
-        <div class="enriched-link-card rounded-lg p-4">
-            <div class="flex items-start gap-4">
-                ${
-                    data.avatar_url || data.icon_url || data.image_url
-                        ? `
-                    <img src="${escapeAttr(safeUrl(data.avatar_url || data.icon_url || data.image_url))}" alt="${escapeAttr(title)}" data-image-view="" class="enriched-avatar" data-img-error="hideImage">
-                `
-                        : `
-                    <div class="enriched-avatar bg-gray-700 flex items-center justify-center text-2xl">
-                        <i class="${getPlatformIcon(platform)}"></i>
-                    </div>
-                `
-                }
-                <div class="flex-1 min-w-0">
-                    <h6 class="font-bold text-white truncate">${escapeHtml(title)}</h6>
-                    ${
-                        url !== '#'
-                            ? `
-                        <a href="${escapeAttr(safeUrl(url))}" target="_blank" class="text-sm text-purple-400 hover:text-purple-300 truncate block">
-                            <i class="fas fa-external-link-alt mr-1"></i>View
-                        </a>
-                    `
-                            : ''
-                    }
-                    ${
-                        description
-                            ? `
-                        <p class="text-sm text-gray-400 mt-2 line-clamp-2">${escapeHtml(description)}</p>
-                    `
-                            : ''
-                    }
-                </div>
-            </div>
-        </div>
-    `;
-}
-
-// Show enrichment loading state
-function showEnrichmentLoading(containerId) {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-
-    const loadingDiv = document.createElement('div');
-    loadingDiv.id = 'enrichmentLoadingIndicator';
-    loadingDiv.className = 'link-enrichment-section';
-    loadingDiv.innerHTML = `
-        <div class="enrichment-loading">
-            <div class="spinner"></div>
-            <span>Analyzing and enriching links...</span>
-        </div>
-    `;
-
-    const lastCard = container.querySelector('.result-card:last-child');
-    if (lastCard) {
-        lastCard.appendChild(loadingDiv);
-    }
-}
-
-// Remove enrichment loading state
-function hideEnrichmentLoading() {
-    const loadingIndicator = document.getElementById('enrichmentLoadingIndicator');
-    if (loadingIndicator) {
-        loadingIndicator.remove();
-    }
-}
-
-// Process messages and enrich links automatically
-async function processAndEnrichLinks(messages, containerId) {
-    const links = extractLinksFromMessages(messages);
-
-    if (links.length === 0) {
-        return;
-    }
-
-    showEnrichmentLoading(containerId);
-
-    try {
-        const results = await enrichLinks(links);
-        hideEnrichmentLoading();
-
-        if (results && results.length > 0) {
-            const enrichedHtml = displayEnrichedLinks(results);
-            const container = document.getElementById(containerId);
-            const lastCard = container?.querySelector('.result-card:last-child');
-
-            if (lastCard && enrichedHtml) {
-                lastCard.insertAdjacentHTML('beforeend', enrichedHtml);
-            }
-        }
-    } catch (error) {
-        console.error('Error processing links:', error);
-        hideEnrichmentLoading();
+        console.error('Error reading share links:', error);
+        lastCard.querySelector('.share-links-section')?.remove();
     }
 }
 
@@ -1232,6 +737,7 @@ async function searchUser() {
             enableUserActions();
 
             getUserStatsMin();
+            loadReputation();
             showToast('User found successfully', 'success');
         } else {
             displayNoResults('userResults', 'User not found');
@@ -1253,6 +759,7 @@ async function getUserStatsMin() {
         const response = await funstatFetch(`/Osint-ToolKit-demo/funstat/users/${currentUserId}/stats_min`, funstatUserResultId);
         const stats = await funstatJson(response);
         displayUserStats(stats);
+        showKnownCounts(stats);
     } catch (error) {
         console.error('Error getting user stats:', error);
     }
@@ -1322,13 +829,13 @@ async function getUserMessages(page = 1) {
         messagesPaginationState = {
             page: page,
             pageSize: 20,
-            totalPages: data.paging?.totalPages || Math.ceil((data.paging?.total || 0) / 20) || 1,
+            totalPages: data.paging?.total_pages || Math.ceil((data.paging?.total || 0) / 20) || 1,
         };
 
         displayUserMessages(data);
 
         // Automatically enrich links after messages are loaded
-        await processAndEnrichLinks(data.messages || [], 'userResults');
+        await processAndEnrichLinks(data.messages || [], 'userResults', response);
         showToast(`Loaded ${data.messages?.length || 0} messages`, 'success');
     } catch (error) {
         console.error('Error getting user messages:', error);
@@ -1375,7 +882,7 @@ async function getAllUserMessages() {
         displayAllMessagesWithFilters(window.allMessages);
 
         // Automatically enrich links after messages are loaded
-        await processAndEnrichLinks(window.allMessages, 'userResults');
+        await processAndEnrichLinks(window.allMessages, 'userResults', response);
         showToast(`Loaded all ${window.allMessages.length} messages`, 'success');
     } catch (error) {
         console.error('Error getting all messages:', error);
@@ -1485,1177 +992,141 @@ async function searchUsernameUsage() {
     }
 }
 
+const USER_ACTIONS = [
+    'getStatsBtn',
+    'getGroupsBtn',
+    'getMessagesBtn',
+    'getAllMessagesBtn',
+    'getUsernameHistoryBtn',
+    'getCommonGroupsStatBtn',
+    'getStickersBtn',
+    'sharedWithInput',
+    'getSharedGroupsBtn',
+];
+
 function enableUserActions() {
-    document.getElementById('getStatsBtn').disabled = false;
-    document.getElementById('getGroupsBtn').disabled = false;
-    document.getElementById('getMessagesBtn').disabled = false;
-    document.getElementById('getAllMessagesBtn').disabled = false;
-    document.getElementById('getUsernameHistoryBtn').disabled = false; // NEW
+    USER_ACTIONS.forEach((id) => {
+        document.getElementById(id).disabled = false;
+    });
+    document.querySelectorAll('[data-known]').forEach((el) => (el.textContent = ''));
 }
 
-function displayUserBasicInfo(user, savedTmeProfile = null) {
-    const html = `
-        <div class="result-card border border-gray-800 rounded-lg p-6 card-hover fade-in">
-            <div class="flex items-start justify-between mb-4">
-                <div class="flex items-center space-x-4">
-                    <div id="tmeAvatar" class="bg-gray-800 text-gray-400 rounded-full w-16 h-16 shrink-0 overflow-hidden flex items-center justify-center text-2xl">
-                        <i class="fas ${user.is_bot ? 'fa-robot' : 'fa-user'}"></i>
-                    </div>
-                    <div>
-                        <h3 class="text-2xl font-bold text-white">
-                            ${telegramName(user)}
-                        </h3>
-                        ${user.username ? `<p class="text-purple-400">${pivotText('telegram_username', user.username, '@' + user.username)}</p>` : ''}
-                        <div id="tmeProfile" class="text-sm"></div>
-                        <div class="flex items-center gap-2 mt-1">
-                            <p class="text-gray-500 text-sm">ID: ${pivotText('telegram_id', user.id)}</p>
-                            <button type="button" data-click="copyValue" data-args="${clickArgs(user.id)}" class="text-gray-500 hover:text-purple-400 transition-colors text-sm" title="Copy ID">
-                                <i class="fas fa-copy"></i>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <div class="flex flex-col gap-2">
-                    ${user.is_active ? '<span class="stat-badge px-3 py-1 rounded text-xs text-green-400">Active</span>' : '<span class="stat-badge px-3 py-1 rounded text-xs text-red-400">Inactive</span>'}
-                    ${user.has_premium ? '<span class="stat-badge px-3 py-1 rounded text-xs text-yellow-400">Premium</span>' : ''}
-                    ${user.is_bot ? '<span class="stat-badge px-3 py-1 rounded text-xs text-blue-400">Bot</span>' : ''}
-                </div>
-            </div>
-        </div>
-    `;
-
-    document.getElementById('userResults').innerHTML = html;
-    if (savedTmeProfile) showTmeProfile(savedTmeProfile);
-    else if (user.username) loadTmeProfile(user.username);
+// The free statistics say how much there is: shown on the paid buttons, and a button
+// with nothing behind it is turned off instead of spending credits on an empty answer
+function showKnownCounts(stats) {
+    const known = (key, count, button, nothing) => {
+        const el = document.querySelector(`[data-known="${key}"]`);
+        if (el) el.textContent = count ? `· ${Number(count).toLocaleString()}` : '';
+        const btn = document.getElementById(button);
+        if (btn && !count) {
+            btn.disabled = true;
+            btn.title = nothing;
+        }
+    };
+    known('groups', stats.total_groups, 'getGroupsBtn', 'Funstat knows no groups of this user');
+    known('messages', stats.total_msg_count, 'getMessagesBtn', 'Funstat has no messages of this user');
+    if (!stats.total_msg_count) {
+        const all = document.getElementById('getAllMessagesBtn');
+        all.disabled = true;
+        all.title = 'Funstat has no messages of this user';
+    }
+    const changes = (stats.usernames_count || 0) + (stats.names_count || 0);
+    const history = document.querySelector('[data-known="history"]');
+    if (history) history.textContent = changes ? `· ${changes}` : '';
 }
 
-// Public profile from t.me/<username>: current avatar, display name and bio
-async function loadTmeProfile(username) {
-    const box = document.getElementById('tmeProfile');
-    box.innerHTML = '<span class="text-gray-500"><i class="fas fa-spinner fa-spin mr-1"></i>t.me profile…</span>';
+// Reputation (free): what Funstat says about the user, as it says it
+async function loadReputation() {
+    const box = document.getElementById('funstatReputation');
+    if (!box || !currentUserId) return;
     try {
         const response = await funstatFetch(
-            `/Osint-ToolKit-demo/funstat/users/tme_profile?username=${encodeURIComponent(username)}`,
+            `/Osint-ToolKit-demo/funstat/users/reputation?id=${encodeURIComponent(currentUserId)}`,
             funstatUserResultId
         );
-        const profile = await funstatJson(response);
-        if (!document.body.contains(box)) return; // another user was searched meanwhile
-        showTmeProfile(profile);
+        showReputation(await funstatJson(response));
     } catch (error) {
-        if (document.body.contains(box))
-            box.innerHTML = `<span class="text-gray-500">t.me profile unavailable: ${escapeHtml(error.message)}</span>`;
+        box.textContent = '';
     }
 }
 
-function showTmeProfile(profile) {
-    const box = document.getElementById('tmeProfile');
-    if (!profile.exists) {
-        box.innerHTML = '<span class="text-gray-500">t.me: no public profile for this username</span>';
+function reputationFacts(data) {
+    const body = data && typeof data === 'object' && 'data' in data ? data.data : data;
+    if (body === null || body === undefined || body === '') return [];
+    if (typeof body !== 'object') return [['Reputation', body]];
+    return Object.entries(body)
+        .filter(([key, value]) => key !== 'tech' && value !== null && value !== '' && typeof value !== 'object')
+        .map(([key, value]) => [key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' '), value]);
+}
+
+function showReputation(data) {
+    const box = document.getElementById('funstatReputation');
+    if (!box) return;
+    const facts = reputationFacts(data);
+    box.innerHTML = facts.length
+        ? `<div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-gray-400">${facts
+              .map(([k, v]) => `<span><span class="text-gray-500">${escapeHtml(k)}:</span> ${escapeHtml(v)}</span>`)
+              .join('')}</div>`
+        : '';
+}
+
+// Paid follow-ups that show a card under the user
+async function userFollowUp(buttonId, url, show, done) {
+    if (!currentUserId) return;
+    const btn = buttonId && document.getElementById(buttonId);
+    const originalHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="btn-spinner"></span><span class="ml-2">Loading…</span>';
+    }
+    try {
+        const data = await funstatJson(await funstatFetch(url, funstatUserResultId));
+        show(data);
+        if (done) showToast(done(data), 'success');
+    } catch (error) {
+        showToast(error.message || 'The request failed', 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+        }
+    }
+}
+
+function getCommonGroupsStat() {
+    return userFollowUp(
+        'getCommonGroupsStatBtn',
+        `/Osint-ToolKit-demo/funstat/users/${currentUserId}/common_groups_stat`,
+        displayCommonGroupsStat,
+        (people) => `${people.length} ${people.length === 1 ? 'person' : 'people'} in the same groups`
+    );
+}
+
+function getUserStickers() {
+    return userFollowUp('getStickersBtn', `/Osint-ToolKit-demo/funstat/users/${currentUserId}/stickers`, displayStickers, (packs) =>
+        packs.length ? `${packs.length} sticker pack${packs.length === 1 ? '' : 's'}` : 'No sticker packs'
+    );
+}
+
+// Groups the current user and another one are both in (a field, or a row of "People in the same groups")
+function getSharedGroups(event, otherId) {
+    if (event && event.preventDefault) event.preventDefault();
+    const input = document.getElementById('sharedWithInput');
+    const other = String(otherId || input.value || '').trim();
+    if (!/^\d{3,20}$/.test(other)) {
+        showToast("Enter the other user's numeric Telegram ID", 'error');
         return;
     }
-    if (profile.avatar_url) {
-        document.getElementById('tmeAvatar').innerHTML = `<img src="${escapeAttr(profile.avatar_url)}" alt="Avatar"
-            class="w-full h-full object-cover" title="Preview the avatar"
-            data-image-view="" data-image-title="Telegram avatar">`;
+    if (String(other) === String(currentUserId)) {
+        showToast('That is this user', 'error');
+        return;
     }
-    box.innerHTML = `
-        <div class="text-gray-300 mt-1"><span class="text-gray-500">t.me name:</span> ${escapeHtml(profile.name || '')}</div>
-        ${profile.bio ? `<div class="text-gray-300 whitespace-pre-wrap break-words max-w-xl"><span class="text-gray-500">Bio:</span> ${escapeHtml(profile.bio)}</div>` : ''}`;
-}
-
-function displayUserStats(stats, full = false) {
-    const existingCard = document.querySelector('#userResults .result-card');
-
-    const statsHtml = `
-        <div class="result-card border border-gray-800 rounded-lg p-6 mt-6 fade-in">
-            <h4 class="text-xl font-bold mb-4 flex items-center">
-                <i class="fas fa-chart-bar text-purple-400 mr-2"></i>
-                ${full ? 'Full statistics' : 'Basic statistics'}
-            </h4>
-
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div class="stat-badge p-4 rounded-lg text-center">
-                    <div class="text-3xl font-bold text-purple-400">${escapeHtml(stats.total_msg_count || 0)}</div>
-                    <div class="text-xs text-gray-400 mt-1">Total messages</div>
-                </div>
-                <div class="stat-badge p-4 rounded-lg text-center">
-                    <div class="text-3xl font-bold text-blue-400">${escapeHtml(stats.total_groups || 0)}</div>
-                    <div class="text-xs text-gray-400 mt-1">Total groups</div>
-                </div>
-                <div class="stat-badge p-4 rounded-lg text-center">
-                    <div class="text-3xl font-bold text-green-400">${escapeHtml(stats.adm_in_groups || 0)}</div>
-                    <div class="text-xs text-gray-400 mt-1">Admin groups</div>
-                </div>
-                <div class="stat-badge p-4 rounded-lg text-center">
-                    <div class="text-3xl font-bold text-yellow-400">${escapeHtml(stats.usernames_count || 0)}</div>
-                    <div class="text-xs text-gray-400 mt-1">Usernames used</div>
-                </div>
-            </div>
-
-            ${
-                full && stats.favorite_chat
-                    ? `
-                <div class="mt-6 p-4 bg-gray-800/50 rounded-lg">
-                    <p class="text-sm text-gray-400 mb-2">Favorite chat:</p>
-                    <p class="text-white font-medium">${escapeHtml(stats.favorite_chat.title)}</p>
-                </div>
-            `
-                    : ''
-            }
-
-            ${
-                stats.first_msg_date
-                    ? `
-                <div class="mt-4 grid grid-cols-2 gap-4">
-                    <div class="text-sm">
-                        <span class="text-gray-400">First message:</span>
-                        <span class="ml-2 text-white">${fmtDate(stats.first_msg_date)}</span>
-                    </div>
-                    <div class="text-sm">
-                        <span class="text-gray-400">Last message:</span>
-                        <span class="ml-2 text-white">${fmtDate(stats.last_msg_date)}</span>
-                    </div>
-                </div>
-            `
-                    : ''
-            }
-        </div>
-    `;
-
-    if (existingCard) {
-        existingCard.insertAdjacentHTML('afterend', statsHtml);
-    } else {
-        document.getElementById('userResults').innerHTML = statsHtml;
-    }
-}
-
-function displayUserGroups(groups) {
-    const html = `
-        <div class="result-card border border-gray-800 rounded-lg p-6 mt-6 fade-in">
-            <h4 class="text-xl font-bold mb-4 flex items-center">
-                <i class="fas fa-users text-purple-400 mr-2"></i>
-                User Groups (${groups.length})
-            </h4>
-
-            <div class="space-y-3 max-h-96 overflow-y-auto custom-scrollbar">
-                ${groups
-                    .map(
-                        (g) => `
-                    <div class="bg-gray-800/50 p-4 rounded-lg hover:bg-gray-800 transition">
-                        <div class="flex justify-between items-start">
-                            <div class="flex-1">
-                                <p class="font-semibold text-white">${escapeHtml(g.chat.title)}</p>
-                                ${
-                                    g.chat.username
-                                        ? `
-                                    <span class="text-sm text-purple-400 hover:text-purple-300">${pivotText('telegram_username', g.chat.username, '@' + g.chat.username)}</span>
-                                        <a href="https://t.me/${escapeAttr(g.chat.username)}" target="_blank" rel="noopener noreferrer" class="text-sm text-purple-400 hover:text-purple-300 ml-1" title="Open profile"><i class="fas fa-external-link-alt text-[10px]"></i></a>
-                                `
-                                        : ''
-                                }
-                                <p class="text-xs text-gray-500">ID: ${escapeHtml(g.chat.id)}</p>
-                                <div class="flex items-center gap-4 mt-2 text-xs text-gray-400">
-                                    <span><i class="fas fa-comments mr-1"></i>${escapeHtml(g.messages_count || 0)} messages</span>
-                                    ${g.is_admin ? '<span class="text-green-400"><i class="fas fa-crown mr-1"></i>Admin</span>' : ''}
-                                    ${g.is_left ? '<span class="text-red-400"><i class="fas fa-door-open mr-1"></i>Left</span>' : ''}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                `
-                    )
-                    .join('')}
-            </div>
-        </div>
-    `;
-
-    appendResultCard('userResults', html);
-}
-
-function displayUserMessages(data) {
-    const messages = data.messages || [];
-    const paging = data.paging || {};
-    const totalPages = paging.totalPages || Math.ceil((paging.total || 0) / (paging.pageSize || 20)) || 1;
-
-    const html = `
-        <div id="pagedMessagesCard" class="result-card border border-gray-800 rounded-lg p-6 mt-6">
-            <h4 class="text-xl font-bold mb-4 flex items-center">
-                <i class="fas fa-comments text-purple-400 mr-2"></i>
-                Messages (${paging.total || messages.length})
-            </h4>
-
-            <div class="space-y-3 max-h-96 overflow-y-auto custom-scrollbar">
-                ${messages.map(messageRowHtml).join('') || '<p class="text-gray-500">No messages</p>'}
-            </div>
-
-            ${
-                totalPages > 1
-                    ? `
-                <div class="mt-4 flex justify-center items-center gap-2">
-                    <button type="button" data-click="getUserMessages" data-args="${clickArgs(Math.max(1, messagesPaginationState.page - 1))}"
-                            class="pagination-btn" ${messagesPaginationState.page === 1 ? 'disabled' : ''}>
-                        <i class="fas fa-chevron-left mr-1"></i>Previous
-                    </button>
-                    <span class="text-sm text-gray-400">
-                        Page <span class="font-bold">${messagesPaginationState.page}</span> of <span class="font-bold">${totalPages}</span>
-                    </span>
-                    <button type="button" data-click="getUserMessages" data-args="${clickArgs(Math.min(totalPages, messagesPaginationState.page + 1))}"
-                            class="pagination-btn" ${messagesPaginationState.page === totalPages ? 'disabled' : ''}>
-                        Next<i class="fas fa-chevron-right ml-1"></i>
-                    </button>
-                </div>
-            `
-                    : ''
-            }
-        </div>
-    `;
-
-    document.getElementById('pagedMessagesCard')?.remove();
-    appendResultCard('userResults', html);
-    const card = document.getElementById('pagedMessagesCard');
-    card.addEventListener('click', (event) => {
-        const contextBtn = event.target.closest('[data-context-chat]');
-        if (contextBtn) getMessageContext(contextBtn.dataset.contextChat, Number(contextBtn.dataset.contextId));
-    });
-    card.querySelectorAll('[data-thumb-chat][data-thumb-id]').forEach(queueThumbnail);
-}
-
-// ==================== ALL MESSAGES LIST ====================
-// A user can have thousands of messages. Rendering them as one HTML string
-// froze the page, so: filter on the data, render rows in chunks as the list
-// scrolls, and fetch media thumbnails only for rows that become visible.
-const MESSAGE_CHUNK = 60;
-const messageList = { all: [], filtered: [], rendered: 0, query: '', listObserver: null, thumbObserver: null };
-const messageSearchText = new WeakMap();
-const messageDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
-const thumbQueue = new Map(); // chat username -> Set(message ids)
-let thumbFlushTimer = null;
-
-function formatMessageDate(value) {
-    const date = new Date(value);
-    return isNaN(date) ? '' : messageDateFormat.format(date);
-}
-
-function thumbKey(chat, messageId) {
-    return `${chat}:${messageId}`;
-}
-
-function highlightText(text, query) {
-    if (!query) return escapeHtml(text);
-    const re = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
-    let out = '',
-        last = 0,
-        match;
-    while ((match = re.exec(text))) {
-        out +=
-            escapeHtml(text.slice(last, match.index)) +
-            `<mark class="bg-yellow-600/40 text-yellow-100 rounded px-0.5">${escapeHtml(match[0])}</mark>`;
-        last = match.index + match[0].length;
-        if (!match[0].length) re.lastIndex++;
-    }
-    return out + escapeHtml(text.slice(last));
-}
-
-// Emails, phones, @usernames and t.me links inside a message, as pivot chips
-// (built on first use, after main.js has defined TEXT_IDENTIFIER_RE)
-let messageIdentifierRe = null;
-
-function messageTextHtml(text, query = '') {
-    messageIdentifierRe ||= new RegExp(
-        `${TEXT_IDENTIFIER_RE.source}|(?<![\\w@.])@[A-Za-z]\\w{3,31}\\b|(?<![\\w.])(?:https?:\\/\\/)?t\\.me\\/(?!joinchat\\b|addstickers\\b|share\\b|proxy\\b)[A-Za-z]\\w{3,31}\\b`,
-        'gi'
+    return userFollowUp(
+        otherId ? null : 'getSharedGroupsBtn',
+        `/Osint-ToolKit-demo/funstat/groups/common_groups?id=${encodeURIComponent(currentUserId)}&id=${encodeURIComponent(other)}`,
+        (groups) => displaySharedGroups(groups, other),
+        (groups) => `${groups.length} shared group${groups.length === 1 ? '' : 's'}`
     );
-    const source = String(text ?? '');
-    let out = '';
-    let last = 0;
-    for (const match of source.matchAll(messageIdentifierRe)) {
-        const found = match[0];
-        out += highlightText(source.slice(last, match.index), query);
-        const handle = found.match(/^@(.+)$|t\.me\/(.+)$/i);
-        if (handle) out += pivotText('telegram_username', handle[1] || handle[2], found);
-        else
-            out += found.includes('@')
-                ? pivotText('email', found)
-                : pivotText('phone', found.replace(/[\s().-]/g, ''), found);
-        last = match.index + found.length;
-    }
-    return out + highlightText(source.slice(last), query);
-}
-
-function thumbnailImg(url, chat, id) {
-    return `<img src="${escapeAttr(url)}" alt="Media preview" loading="lazy" class="media-thumbnail cursor-pointer" title="Open the original"
-        data-media-preview="${escapeAttr(url)}" data-media-chat="${escapeAttr(chat)}" data-media-id="${escapeAttr(id)}">`;
-}
-
-function viewMediaButton(chat, id) {
-    return `<button type="button" class="text-xs text-blue-400 hover:text-blue-300 ml-auto" data-media-chat="${escapeAttr(chat)}" data-media-id="${escapeAttr(id)}"><i class="fas fa-expand mr-1"></i>View</button>`;
-}
-
-function messageRowHtml(msg) {
-    const group = msg.group || {};
-    const hasMedia = msg.mediaCode !== null && msg.mediaCode !== undefined;
-    const messageLink = buildTelegramLink(group.id, msg.messageId, group.username);
-    const chatLink = buildTelegramChatLink(group.id, group.username);
-
-    let media = '';
-    if (hasMedia) {
-        const cached = group.username && window.thumbnailCache[thumbKey(group.username, msg.messageId)];
-        const label = `<i class="fas fa-image text-blue-400"></i><span class="text-sm text-gray-400">${escapeHtml(msg.mediaName || 'Media')}</span>`;
-        if (cached) {
-            media = `<div class="mb-3">${thumbnailImg(cached, group.username, msg.messageId)}</div>`;
-        } else if (group.username) {
-            media = `<div class="mb-3"><div class="bg-gray-900/50 p-3 rounded-lg flex items-center gap-2" data-thumb-chat="${escapeAttr(group.username)}" data-thumb-id="${escapeAttr(msg.messageId)}">${label}</div></div>`;
-        } else {
-            media = `<div class="mb-3"><div class="bg-gray-900/50 p-3 rounded-lg flex items-center gap-2">${label}</div></div>`;
-        }
-    }
-
-    return `
-        <div class="bg-gray-800/50 p-4 rounded-lg hover:bg-gray-800">
-            <div class="flex justify-between items-start gap-3 mb-2">
-                <div class="min-w-0">
-                    <a href="${escapeAttr(chatLink)}" target="_blank" rel="noopener noreferrer" class="text-sm font-medium text-purple-400 hover:text-purple-300 break-words">${escapeHtml(group.title || 'Unknown chat')}</a>
-                    <p class="text-xs text-gray-500">ID: ${escapeHtml(group.id)}${group.username ? ` · ${pivotText('telegram_username', group.username, '@' + group.username)}` : ''}</p>
-                </div>
-                <span class="text-xs text-gray-500 shrink-0">${escapeHtml(formatMessageDate(msg.date))}</span>
-            </div>
-            ${media}
-            ${msg.text ? `<p class="text-white mb-2 whitespace-pre-wrap break-words">${messageTextHtml(msg.text, messageList.query)}</p>` : ''}
-            <div class="flex items-center gap-3">
-                <a href="${escapeAttr(messageLink)}" target="_blank" rel="noopener noreferrer" class="text-xs text-purple-400 hover:text-purple-300">
-                    <i class="fas fa-external-link-alt mr-1"></i>Open in Telegram
-                </a>
-                ${
-                    group.username
-                        ? `
-                    <button type="button" data-context-chat="${escapeAttr(group.username)}" data-context-id="${escapeAttr(msg.messageId)}"
-                        class="context-btn text-xs text-blue-400 hover:text-blue-300 bg-blue-900/30 px-2 py-1 rounded">
-                        <i class="fas fa-comments mr-1"></i>Get context
-                    </button>
-                `
-                        : `
-                    <span class="text-xs text-gray-600" title="Context unavailable - no public username">
-                        <i class="fas fa-comments mr-1"></i>No context
-                    </span>
-                `
-                }
-            </div>
-        </div>`;
-}
-
-function renderMessageChunk() {
-    const list = document.getElementById('messageList');
-    if (!list || messageList.rendered >= messageList.filtered.length) return;
-
-    const end = Math.min(messageList.rendered + MESSAGE_CHUNK, messageList.filtered.length);
-    let html = '';
-    for (let i = messageList.rendered; i < end; i++) html += messageRowHtml(messageList.filtered[i]);
-
-    const template = document.createElement('template');
-    template.innerHTML = html;
-    const placeholders = template.content.querySelectorAll('[data-thumb-id]');
-    list.appendChild(template.content);
-    placeholders.forEach((el) => messageList.thumbObserver.observe(el));
-    messageList.rendered = end;
-
-    // IntersectionObserver only reports changes: if the sentinel is still in
-    // view after this chunk, re-observing it fires again and loads the next one.
-    const sentinel = document.getElementById('messageListSentinel');
-    if (messageList.listObserver && sentinel) {
-        messageList.listObserver.unobserve(sentinel);
-        messageList.listObserver.observe(sentinel);
-    }
-}
-
-function applyMessageFilters() {
-    const list = document.getElementById('messageList');
-    if (!list) return;
-    const query = (document.getElementById('messageKeywordSearch').value || '').trim();
-    const needle = query.toLowerCase();
-    const groupId = document.getElementById('messageGroupFilter').value;
-    const mediaType = document.getElementById('messageMediaFilter').value;
-
-    messageList.query = query;
-    messageList.filtered = messageList.all.filter((msg) => {
-        if (groupId && String(msg.group && msg.group.id) !== groupId) return false;
-        const hasMedia = msg.mediaCode !== null && msg.mediaCode !== undefined;
-        if (mediaType === 'no-media' && hasMedia) return false;
-        if (mediaType && mediaType !== 'no-media' && String(msg.mediaCode) !== mediaType) return false;
-        return !needle || messageSearchText.get(msg).includes(needle);
-    });
-
-    messageList.rendered = 0;
-    list.innerHTML = '';
-    document.getElementById('filteredMessagesContainer').scrollTop = 0;
-    document.getElementById('messageListCount').textContent =
-        messageList.filtered.length === messageList.all.length
-            ? `${messageList.all.length.toLocaleString()} messages`
-            : `${messageList.filtered.length.toLocaleString()} of ${messageList.all.length.toLocaleString()} messages`;
-
-    if (messageList.filtered.length) renderMessageChunk();
-    else list.innerHTML = '<p class="text-center text-gray-500 py-8">No messages match the filters</p>';
-}
-
-function queueThumbnail(el) {
-    messageList.thumbObserver?.unobserve(el);
-    const chat = el.dataset.thumbChat;
-    const id = el.dataset.thumbId;
-    if (!thumbQueue.has(chat)) thumbQueue.set(chat, new Set());
-    thumbQueue.get(chat).add(id);
-    el.classList.add('animate-pulse');
-    clearTimeout(thumbFlushTimer);
-    thumbFlushTimer = setTimeout(flushThumbnails, 250);
-}
-
-// Thumbnails are produced by the server downloading Telegram media, so only
-// request what is on screen, in small sequential batches (flood limits).
-async function flushThumbnails() {
-    const batches = Array.from(thumbQueue.entries());
-    thumbQueue.clear();
-    for (const [chat, idSet] of batches) {
-        const ids = Array.from(idSet);
-        for (let i = 0; i < ids.length; i += 20) {
-            const chunk = ids.slice(i, i + 20);
-            let results = [];
-            try {
-                const response = await fetch(
-                    `/Osint-ToolKit-demo/funstat/media/thumbnail/batch?chat_identifier=${encodeURIComponent(chat)}&${chunk.map((id) => `message_ids=${encodeURIComponent(id)}`).join('&')}`,
-                    { method: 'POST' }
-                );
-                if (response.ok) results = await response.json();
-            } catch (err) {
-                console.error(`Thumbnail batch failed for ${chat}:`, err);
-            }
-            const found = new Map(
-                (Array.isArray(results) ? results : [])
-                    .filter((r) => r && r.thumbnail_url)
-                    .map((r) => [String(r.message_id), r.thumbnail_url])
-            );
-            chunk.forEach((id) => {
-                const url = found.get(String(id));
-                if (url) window.thumbnailCache[thumbKey(chat, id)] = url;
-                document
-                    .querySelectorAll(
-                        `[data-thumb-chat="${CSS.escape(chat)}"][data-thumb-id="${CSS.escape(String(id))}"]`
-                    )
-                    .forEach((el) => {
-                        if (url) {
-                            el.outerHTML = thumbnailImg(url, chat, id);
-                        } else {
-                            // No preview (e.g. a video without one) - the original may still open
-                            el.classList.remove('animate-pulse');
-                            el.removeAttribute('data-thumb-id');
-                            el.insertAdjacentHTML(
-                                'beforeend',
-                                `<span class="text-xs text-gray-600">no preview</span>${viewMediaButton(chat, id)}`
-                            );
-                        }
-                    });
-            });
-        }
-    }
-}
-
-function displayAllMessagesWithFilters(messages) {
-    messageList.all = messages || [];
-    messageList.all.forEach((msg) => {
-        const group = msg.group || {};
-        messageSearchText.set(
-            msg,
-            `${msg.text || ''}\n${group.title || ''}\n${group.username || ''}\n${msg.mediaName || ''}`.toLowerCase()
-        );
-    });
-    const groups = window.currentUserGroups || [];
-
-    const html = `
-        <div id="allMessagesCard" class="result-card border border-gray-800 rounded-lg p-6 mt-6">
-            <h4 class="text-xl font-bold mb-4 flex items-center justify-between gap-3">
-                <span><i class="fas fa-comments text-purple-400 mr-2"></i>All messages</span>
-                <span id="messageListCount" class="text-sm font-normal text-gray-400"></span>
-            </h4>
-
-            <div class="mb-4 border-b border-gray-700 pb-4">
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-400 mb-2" for="messageKeywordSearch">Search</label>
-                        <input type="search" id="messageKeywordSearch" placeholder="Text, chat name, @username..." autocomplete="off"
-                            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-purple-500">
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-400 mb-2" for="messageGroupFilter">Group</label>
-                        <select id="messageGroupFilter"
-                            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-purple-500">
-                            <option value="">All groups</option>
-                            ${groups
-                                .slice()
-                                .sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')))
-                                .map((g) => `<option value="${escapeAttr(g.id)}">${escapeHtml(g.title)}</option>`)
-                                .join('')}
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-400 mb-2" for="messageMediaFilter">Media type</label>
-                        <select id="messageMediaFilter"
-                            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-purple-500">
-                            <option value="">All types</option>
-                            <option value="4">Images</option>
-                            <option value="1">Videos</option>
-                            <option value="8">GIFs</option>
-                            <option value="10">Stickers</option>
-                            <option value="no-media">Text only</option>
-                        </select>
-                    </div>
-                </div>
-            </div>
-
-            <div id="filteredMessagesContainer" class="max-h-[70vh] overflow-y-auto custom-scrollbar pr-1">
-                <div id="messageList" class="space-y-3"></div>
-                <div id="messageListSentinel" class="h-px"></div>
-            </div>
-        </div>
-    `;
-
-    document.getElementById('allMessagesCard')?.remove();
-    if (messageList.listObserver) messageList.listObserver.disconnect();
-    if (messageList.thumbObserver) messageList.thumbObserver.disconnect();
-
-    appendResultCard('userResults', html);
-
-    const container = document.getElementById('filteredMessagesContainer');
-    messageList.listObserver = new IntersectionObserver(
-        (entries) => {
-            if (entries[0].isIntersecting) renderMessageChunk();
-        },
-        { root: container, rootMargin: '400px' }
-    );
-    messageList.listObserver.observe(document.getElementById('messageListSentinel'));
-    messageList.thumbObserver = new IntersectionObserver(
-        (entries) => {
-            entries.forEach((entry) => {
-                if (entry.isIntersecting) queueThumbnail(entry.target);
-            });
-        },
-        { root: container, rootMargin: '200px' }
-    );
-
-    let searchTimer = null;
-    document.getElementById('messageKeywordSearch').addEventListener('input', () => {
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(applyMessageFilters, 150);
-    });
-    document.getElementById('messageGroupFilter').addEventListener('change', applyMessageFilters);
-    document.getElementById('messageMediaFilter').addEventListener('change', applyMessageFilters);
-    container.addEventListener('click', (event) => {
-        const contextBtn = event.target.closest('[data-context-chat]');
-        if (contextBtn) return getMessageContext(contextBtn.dataset.contextChat, Number(contextBtn.dataset.contextId));
-    });
-
-    applyMessageFilters();
-}
-
-// What the analyzer's data types can be pivoted as
-const ANALYSIS_PIVOT_TYPES = {
-    email: 'email',
-    phone: 'phone',
-    domain: 'domain',
-    url: 'url',
-    telegram_username: 'telegram_username',
-    fragment_username: 'telegram_username',
-    btc_wallet: 'crypto_btc',
-    eth_wallet: 'crypto_eth',
-};
-
-function analysisPivotHtml(type, value) {
-    const telegram = type === 'url' && String(value).match(/t\.me\/([A-Za-z]\w{3,31})\/?$/i);
-    const html = telegram
-        ? pivotText('telegram_username', telegram[1], String(value))
-        : ANALYSIS_PIVOT_TYPES[type]
-          ? pivotText(ANALYSIS_PIVOT_TYPES[type], value)
-          : '';
-    return html.startsWith('<button') ? html : '';
-}
-
-function analysisValueHtml(type, value) {
-    return (
-        analysisPivotHtml(type, value) ||
-        `<span class="text-xs bg-gray-700 px-2 py-1 rounded text-gray-300 break-all">${escapeHtml(value)}</span>`
-    );
-}
-
-// Long lists draw in chunks as they scroll into view, so everything is reachable without freezing the page
-function appendRowsOnScroll(scroller, list, items, rowHtml, size) {
-    let done = 0;
-    const sentinel = document.createElement('div');
-    sentinel.className = 'h-px w-full';
-    scroller.appendChild(sentinel);
-    const more = () => {
-        const template = document.createElement('template');
-        template.innerHTML = items
-            .slice(done, done + size)
-            .map(rowHtml)
-            .join('');
-        list.appendChild(template.content);
-        done += size;
-        observer.unobserve(sentinel);
-        if (done >= items.length) {
-            observer.disconnect();
-            sentinel.remove();
-        } else {
-            observer.observe(sentinel);
-        }
-    };
-    const observer = new IntersectionObserver(
-        (entries) => {
-            if (entries.some((e) => e.isIntersecting)) more();
-        },
-        { root: scroller, rootMargin: '200px' }
-    );
-    more();
-}
-
-function analysisMessageHtml(msg, riskClass, formatDataType) {
-    const messageLink = buildTelegramLink(msg.group?.id, msg.message_id, msg.group?.username);
-    const chatLink = buildTelegramChatLink(msg.group?.id, msg.group?.username);
-    const textHtml = msg.text ? messageTextHtml(msg.text) : '<i class="text-gray-500">No text</i>';
-    const chips = [
-        ...new Set(
-            Object.entries(msg.extracted_data || {}).flatMap(([type, values]) =>
-                (values || []).map((v) => analysisPivotHtml(type, v)).filter(Boolean)
-            )
-        ),
-    ]
-        // Not what the text below already shows as a chip
-        .filter((chip) => !textHtml.includes(chip.match(/data-pivot-value="[^"]*"/)[0]));
-    return `
-        <div class="bg-gray-800/50 p-3 rounded-lg sensitive-message-card hover:bg-gray-800 transition">
-            <div class="flex justify-between items-start mb-2">
-                <div class="flex-1">
-                    <a href="${escapeAttr(chatLink)}" target="_blank" rel="noopener noreferrer" class="text-sm font-medium text-purple-400 hover:text-purple-300">
-                        ${escapeHtml(msg.group?.title || 'Unknown group')}
-                    </a>
-                    <div class="flex items-center gap-2 mt-1">
-                        <span class="px-2 py-0.5 rounded text-xs ${riskClass(msg.risk_level)}">
-                            ${escapeHtml(msg.risk_level?.toUpperCase() || 'LOW')} (Score: ${escapeHtml(msg.risk_score || 0)})
-                        </span>
-                    </div>
-                </div>
-                <span class="text-xs text-gray-500">${escapeHtml(msg.date ? fmtDateTime(msg.date, true) : '')}</span>
-            </div>
-            <p class="text-sm text-white mb-2 whitespace-pre-wrap break-words">${textHtml}</p>
-            <div class="flex flex-wrap items-center gap-1 mb-2">
-                ${(msg.data_types_found || [])
-                    .map(
-                        (t) => `
-                    <span class="text-xs bg-purple-900/30 text-purple-300 px-2 py-0.5 rounded">${escapeHtml(formatDataType(t))}</span>
-                `
-                    )
-                    .join('')}
-                ${chips.join('')}
-            </div>
-            <a href="${escapeAttr(messageLink)}" target="_blank" rel="noopener noreferrer" class="text-xs text-purple-400 hover:text-purple-300">
-                <i class="fas fa-external-link-alt mr-1"></i>Open in Telegram
-            </a>
-        </div>`;
-}
-
-function displayMessagesAnalysis(analysis) {
-    if (!analysis) return;
-
-    const riskSummary = analysis.risk_summary || {};
-    const dataTypeFreq = analysis.data_type_frequency || {};
-    const aggregatedData = analysis.aggregated_data || {};
-    const messageAnalyses = analysis.message_analyses || [];
-
-    // Format data type names for display
-    const formatDataType = (type) => {
-        return type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-    };
-
-    // Get risk level color class
-    const getRiskBadgeClass = (level) => {
-        switch (level) {
-            case 'critical':
-                return 'risk-badge-critical';
-            case 'high':
-                return 'risk-badge-high';
-            case 'medium':
-                return 'risk-badge-medium';
-            case 'low':
-                return 'risk-badge-low';
-            default:
-                return 'risk-badge-low';
-        }
-    };
-
-    const html = `
-        <div id="messagesAnalysisCard" class="result-card border border-gray-800 rounded-lg p-6 mt-6">
-            <h4 class="text-xl font-bold mb-4 flex items-center">
-                <i class="fas fa-shield-alt text-purple-400 mr-2"></i>
-                Messages Analysis
-                ${analysis.has_sensitive_data ? '<span class="ml-2 px-2 py-1 text-xs rounded bg-yellow-900/30 text-yellow-400 border border-yellow-700">Contains sensitive data</span>' : '<span class="ml-2 px-2 py-1 text-xs rounded bg-green-900/30 text-green-400 border border-green-700">No sensitive data</span>'}
-            </h4>
-
-            <!-- Summary Stats -->
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-                <div class="stat-badge p-4 rounded-lg text-center">
-                    <div class="text-3xl font-bold text-white">${analysis.total_messages || 0}</div>
-                    <div class="text-xs text-gray-400 mt-1">Total messages</div>
-                </div>
-                <div class="stat-badge p-4 rounded-lg text-center">
-                    <div class="text-3xl font-bold text-yellow-400">${analysis.messages_with_sensitive_data || 0}</div>
-                    <div class="text-xs text-gray-400 mt-1">With sensitive data</div>
-                </div>
-                <div class="stat-badge p-4 rounded-lg text-center">
-                    <div class="text-3xl font-bold text-green-400">${(((analysis.total_messages - analysis.messages_with_sensitive_data) / analysis.total_messages) * 100).toFixed(1)}%</div>
-                    <div class="text-xs text-gray-400 mt-1">Clean messages</div>
-                </div>
-                <div class="stat-badge p-4 rounded-lg text-center">
-                    <div class="text-3xl font-bold text-purple-400">${Object.keys(dataTypeFreq).length}</div>
-                    <div class="text-xs text-gray-400 mt-1">Data types found</div>
-                </div>
-            </div>
-
-            <!-- Risk summary -->
-            <div class="mb-6">
-                <h5 class="text-sm font-semibold text-gray-300 mb-3 flex items-center">
-                    <i class="fas fa-exclamation-triangle mr-2 text-yellow-500"></i>
-                    Risk summary
-                </h5>
-                <div class="grid grid-cols-4 gap-3">
-                    <div class="p-3 rounded-lg bg-red-900/20 border border-red-900/50 text-center">
-                        <div class="text-2xl font-bold text-red-400">${riskSummary.critical || 0}</div>
-                        <div class="text-xs text-gray-400">Critical</div>
-                    </div>
-                    <div class="p-3 rounded-lg bg-orange-900/20 border border-orange-900/50 text-center">
-                        <div class="text-2xl font-bold text-orange-400">${riskSummary.high || 0}</div>
-                        <div class="text-xs text-gray-400">High</div>
-                    </div>
-                    <div class="p-3 rounded-lg bg-yellow-900/20 border border-yellow-900/50 text-center">
-                        <div class="text-2xl font-bold text-yellow-400">${riskSummary.medium || 0}</div>
-                        <div class="text-xs text-gray-400">Medium</div>
-                    </div>
-                    <div class="p-3 rounded-lg bg-green-900/20 border border-green-900/50 text-center">
-                        <div class="text-2xl font-bold text-green-400">${riskSummary.low || 0}</div>
-                        <div class="text-xs text-gray-400">Low</div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Data Type Frequency -->
-            ${
-                Object.keys(dataTypeFreq).length > 0
-                    ? `
-                <div class="mb-6">
-                    <h5 class="text-sm font-semibold text-gray-300 mb-3 flex items-center">
-                        <i class="fas fa-tags mr-2 text-blue-500"></i>
-                        Data types found
-                    </h5>
-                    <div class="flex flex-wrap gap-2">
-                        ${Object.entries(dataTypeFreq)
-                            .map(
-                                ([type, count]) => `
-                            <span class="analysis-tag">
-                                ${formatDataType(type)}: <strong>${count}</strong>
-                            </span>
-                        `
-                            )
-                            .join('')}
-                    </div>
-                </div>
-            `
-                    : ''
-            }
-
-            <!-- Aggregated Data -->
-            ${
-                Object.keys(aggregatedData).length > 0
-                    ? `
-                <div class="mb-6">
-                    <h5 class="text-sm font-semibold text-gray-300 mb-3 flex items-center">
-                        <i class="fas fa-database mr-2 text-green-500"></i>
-                        Extracted data summary
-                    </h5>
-                    <div class="space-y-3">
-                        ${Object.entries(aggregatedData)
-                            .map(
-                                ([type, values]) => `
-                            <div class="bg-gray-800/50 p-3 rounded-lg">
-                                <div class="text-xs text-gray-400 mb-2 font-semibold uppercase">${formatDataType(type)} (${values.length})</div>
-                                <div class="max-h-56 overflow-y-auto custom-scrollbar" data-analysis-values="${escapeAttr(type)}">
-                                    <div class="flex flex-wrap items-center gap-1"></div>
-                                </div>
-                            </div>
-                        `
-                            )
-                            .join('')}
-                    </div>
-                </div>
-            `
-                    : ''
-            }
-
-            <!-- Sensitive Messages List -->
-            ${
-                messageAnalyses.length > 0
-                    ? `
-                <div>
-                    <h5 class="text-sm font-semibold text-gray-300 mb-3 flex items-center">
-                        <i class="fas fa-list mr-2 text-yellow-500"></i>
-                        Messages with Sensitive Data (${messageAnalyses.length})
-                    </h5>
-                    <div class="max-h-[32rem] overflow-y-auto custom-scrollbar" id="analysisMessagesScroller">
-                        <div class="space-y-2" id="analysisMessages"></div>
-                    </div>
-                </div>
-            `
-                    : ''
-            }
-        </div>
-    `;
-
-    document.getElementById('messagesAnalysisCard')?.remove();
-    appendResultCard('userResults', html);
-
-    const card = document.getElementById('messagesAnalysisCard');
-    card.querySelectorAll('[data-analysis-values]').forEach((scroller) => {
-        const type = scroller.dataset.analysisValues;
-        appendRowsOnScroll(
-            scroller,
-            scroller.firstElementChild,
-            aggregatedData[type],
-            (v) => analysisValueHtml(type, v),
-            100
-        );
-    });
-    const scroller = document.getElementById('analysisMessagesScroller');
-    if (scroller) {
-        appendRowsOnScroll(
-            scroller,
-            document.getElementById('analysisMessages'),
-            messageAnalyses,
-            (msg) => analysisMessageHtml(msg, getRiskBadgeClass, formatDataType),
-            50
-        );
-    }
-}
-
-function displayGroupInfo(group) {
-    const data = group.data || group;
-
-    const html = `
-        <div class="result-card border border-gray-800 rounded-lg p-6">
-            <div class="flex items-start justify-between mb-4">
-                <div class="flex items-center space-x-4">
-                    <div class="bg-gray-800 text-gray-400 rounded-full w-16 h-16 flex items-center justify-center text-2xl">
-                        <i class="fas fa-users"></i>
-                    </div>
-                    <div>
-                        <h3 class="text-2xl font-bold text-white">${escapeHtml(data.title || 'Unknown group')}</h3>
-                        ${
-                            data.username
-                                ? `
-                            <span class="text-blue-400 hover:text-blue-300">${pivotText('telegram_username', data.username, '@' + data.username)}</span>
-                                <a href="https://t.me/${escapeAttr(data.username)}" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:text-blue-300 ml-1" title="Open profile"><i class="fas fa-external-link-alt text-[10px]"></i></a>
-                        `
-                                : ''
-                        }
-                        <p class="text-gray-500 text-sm">ID: ${escapeHtml(currentGroupId)}</p>
-                    </div>
-                </div>
-            </div>
-
-            ${
-                data.description
-                    ? `
-                <div class="mt-4 p-4 bg-gray-800/50 rounded-lg">
-                    <p class="text-sm text-gray-300">${escapeHtml(data.description)}</p>
-                </div>
-            `
-                    : ''
-            }
-
-            ${
-                data.stats
-                    ? `
-                <div class="mt-4 grid grid-cols-3 gap-4">
-                    <div class="stat-badge p-3 rounded-lg text-center">
-                        <div class="text-2xl font-bold text-purple-400">${escapeHtml(data.stats.members || 0)}</div>
-                        <div class="text-xs text-gray-400">Members</div>
-                    </div>
-                    <div class="stat-badge p-3 rounded-lg text-center">
-                        <div class="text-2xl font-bold text-blue-400">${escapeHtml(data.stats.today_messages || 0)}</div>
-                        <div class="text-xs text-gray-400">Today's messages</div>
-                    </div>
-                    <div class="stat-badge p-3 rounded-lg text-center">
-                        <div class="text-2xl font-bold text-green-400">${escapeHtml(data.stats.active_members || 0)}</div>
-                        <div class="text-xs text-gray-400">Active members</div>
-                    </div>
-                </div>
-            `
-                    : ''
-            }
-        </div>
-    `;
-
-    document.getElementById('groupResults').innerHTML = html;
-}
-
-function displayGroupMembers(members) {
-    const html = `
-        <div class="result-card border border-gray-800 rounded-lg p-6 mt-6">
-            <h4 class="text-xl font-bold mb-4 flex items-center">
-                <i class="fas fa-user-friends text-purple-400 mr-2"></i>
-                Group Members (${members.length})
-            </h4>
-
-            <div class="space-y-2 max-h-96 overflow-y-auto custom-scrollbar">
-                ${members
-                    .map(
-                        (member) => `
-                    <div class="bg-gray-800/50 p-3 rounded-lg hover:bg-gray-800 transition flex justify-between items-center">
-                        <div class="flex items-center space-x-3">
-                            <div class="w-10 h-10 bg-gray-800 text-gray-400 rounded-full flex items-center justify-center" title="${member.is_admin ? 'Admin' : 'Member'}">
-                                <i class="fas ${member.is_admin ? 'fa-crown text-amber-300' : 'fa-user'}"></i>
-                            </div>
-                            <div>
-                                <p class="font-medium text-white">
-                                    ${telegramName(member)}
-                                </p>
-                                ${
-                                    member.username
-                                        ? `
-                                    <span class="text-sm text-purple-400 hover:text-purple-300">${pivotText('telegram_username', member.username, '@' + member.username)}</span>
-                                        <a href="https://t.me/${escapeAttr(member.username)}" target="_blank" rel="noopener noreferrer" class="text-sm text-purple-400 hover:text-purple-300 ml-1" title="Open profile"><i class="fas fa-external-link-alt text-[10px]"></i></a>
-                                `
-                                        : ''
-                                }
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            ${member.is_admin ? '<span class="stat-badge px-2 py-1 rounded text-xs text-yellow-400">Admin</span>' : ''}
-                            ${member.has_prem ? '<span class="stat-badge px-2 py-1 rounded text-xs text-blue-400">Premium</span>' : ''}
-                            <span class="text-xs text-gray-400">${escapeHtml(member.today_msg || 0)} msgs today</span>
-                        </div>
-                    </div>
-                `
-                    )
-                    .join('')}
-            </div>
-        </div>
-    `;
-
-    appendResultCard('groupResults', html);
-}
-
-function displayTextResults(data) {
-    const results = data.results || [];
-
-    const html = `
-        <div class="result-card border border-gray-800 rounded-lg p-6">
-            <h4 class="text-xl font-bold mb-4 flex items-center">
-                <i class="fas fa-file-alt text-purple-400 mr-2"></i>
-                Search Results (${escapeHtml(data.total || results.length)})
-            </h4>
-
-            <div class="space-y-3 max-h-[600px] overflow-y-auto custom-scrollbar">
-                ${results
-                    .map((result) => {
-                        const messageLink = result.group
-                            ? buildTelegramLink(result.group.id, result.message_id, result.group.username)
-                            : '#';
-                        const chatLink = result.group
-                            ? buildTelegramChatLink(result.group.id, result.group.username)
-                            : '#';
-
-                        return `
-                        <div class="bg-gray-800/50 p-4 rounded-lg hover:bg-gray-800 transition">
-                            <div class="flex justify-between items-start mb-2">
-                                <div class="flex items-center gap-2">
-                                    ${result.username ? `<span class="text-purple-400">${pivotText('telegram_username', result.username, '@' + result.username)}</span>` : ''}
-                                    ${result.name ? `<span class="text-white">${escapeHtml(result.name)}</span>` : ''}
-                                </div>
-                                <span class="text-xs text-gray-500">${escapeHtml(result.date ? fmtDateTime(result.date, true) : '')}</span>
-                            </div>
-
-                            ${
-                                result.group
-                                    ? `
-                                <p class="text-sm text-gray-400 mb-2">
-                                    <i class="fas fa-users mr-1"></i>
-                                    <a href="${escapeAttr(chatLink)}" target="_blank" rel="noopener noreferrer" class="hover:text-purple-400">
-                                        ${escapeHtml(result.group.title)}
-                                    </a>
-                                </p>
-                            `
-                                    : ''
-                            }
-
-                            <p class="text-white bg-gray-900/50 p-3 rounded mb-2 whitespace-pre-wrap break-words">${messageTextHtml(result.text || '')}</p>
-
-                            ${
-                                result.group
-                                    ? `
-                                <div class="flex items-center gap-3">
-                                    <a href="${escapeAttr(messageLink)}" target="_blank" rel="noopener noreferrer" class="text-xs text-purple-400 hover:text-purple-300">
-                                        <i class="fas fa-external-link-alt mr-1"></i>Open in Telegram
-                                    </a>
-                                    ${
-                                        result.group.username
-                                            ? `
-                                        <button type="button" data-click="getMessageContext" data-args="${clickArgs(result.group.username, Number(result.message_id))}"
-                                            class="context-btn text-xs text-blue-400 hover:text-blue-300 bg-blue-900/30 px-2 py-1 rounded">
-                                            <i class="fas fa-comments mr-1"></i>Get context
-                                        </button>
-                                    `
-                                            : `
-                                        <span class="text-xs text-gray-600" title="Context unavailable - no public username">
-                                            <i class="fas fa-comments mr-1"></i>No context
-                                        </span>
-                                    `
-                                    }
-                                </div>
-                            `
-                                    : ''
-                            }
-                        </div>
-                    `;
-                    })
-                    .join('')}
-            </div>
-
-            ${
-                data.totalPages > 1
-                    ? `
-                <div class="mt-4 flex justify-center items-center gap-2">
-                    <button type="button" data-click="searchText" data-args="${clickArgs(Number(data.currentPage) - 1)}" class="pagination-btn" ${data.currentPage === 1 ? 'disabled' : ''}>
-                        <i class="fas fa-chevron-left mr-1"></i>Previous
-                    </button>
-                    <span class="text-sm text-gray-400">Page ${escapeHtml(data.currentPage)} of ${escapeHtml(data.totalPages)}</span>
-                    <button type="button" data-click="searchText" data-args="${clickArgs(Number(data.currentPage) + 1)}" class="pagination-btn" ${data.isLastPage ? 'disabled' : ''}>
-                        Next<i class="fas fa-chevron-right ml-1"></i>
-                    </button>
-                </div>
-            `
-                    : ''
-            }
-        </div>
-    `;
-
-    document.getElementById('textResults').innerHTML = html;
-}
-
-function displayUsernameResults(data) {
-    const html = `
-        <div class="result-card border border-gray-800 rounded-lg p-6">
-            <h4 class="text-xl font-bold mb-4 flex items-center">
-                <i class="fas fa-at text-purple-400 mr-2"></i>
-                Username usage results
-            </h4>
-
-            ${
-                data.actual_users && data.actual_users.length > 0
-                    ? `
-                <div class="mb-6">
-                    <h5 class="text-lg font-semibold mb-3 text-green-400">Current users</h5>
-                    <div class="space-y-2">
-                        ${data.actual_users
-                            .map(
-                                (user) => `
-                            <div class="bg-gray-800/50 p-3 rounded-lg flex justify-between items-center">
-                                <div>
-                                    <p class="font-medium text-white">${telegramName(user)}</p>
-                                    <p class="text-sm text-gray-400">ID: ${pivotText('telegram_id', user.id)}</p>
-                                </div>
-                                ${user.is_active ? '<span class="stat-badge px-2 py-1 rounded text-xs text-green-400">Active</span>' : ''}
-                            </div>
-                        `
-                            )
-                            .join('')}
-                    </div>
-                </div>
-            `
-                    : ''
-            }
-
-            ${
-                data.usage_by_users_in_the_past && data.usage_by_users_in_the_past.length > 0
-                    ? `
-                <div class="mb-6">
-                    <h5 class="text-lg font-semibold mb-3 text-yellow-400">Previously used by</h5>
-                    <div class="space-y-2">
-                        ${data.usage_by_users_in_the_past
-                            .map(
-                                (user) => `
-                            <div class="bg-gray-800/50 p-3 rounded-lg">
-                                <p class="font-medium text-white">${telegramName(user)}</p>
-                                <p class="text-sm text-gray-400">ID: ${pivotText('telegram_id', user.id)}</p>
-                            </div>
-                        `
-                            )
-                            .join('')}
-                    </div>
-                </div>
-            `
-                    : ''
-            }
-
-            ${
-                data.actual_groups_or_channels && data.actual_groups_or_channels.length > 0
-                    ? `
-                <div class="mb-6">
-                    <h5 class="text-lg font-semibold mb-3 text-blue-400">Groups/Channels</h5>
-                    <div class="space-y-2">
-                        ${data.actual_groups_or_channels
-                            .map(
-                                (group) => `
-                            <div class="bg-gray-800/50 p-3 rounded-lg">
-                                <a href="https://t.me/${escapeAttr(group.username)}" target="_blank" class="font-medium text-white hover:text-purple-400">
-                                    ${escapeHtml(group.title)}
-                                </a>
-                                ${group.username ? `<p class="text-sm text-purple-400">${pivotText('telegram_username', group.username, '@' + group.username)}</p>` : ''}
-                            </div>
-                        `
-                            )
-                            .join('')}
-                    </div>
-                </div>
-            `
-                    : ''
-            }
-
-            ${
-                !data.actual_users?.length &&
-                !data.usage_by_users_in_the_past?.length &&
-                !data.actual_groups_or_channels?.length
-                    ? `
-                <p class="text-center text-gray-500 py-8">No usage found for this username</p>
-            `
-                    : ''
-            }
-        </div>
-    `;
-
-    document.getElementById('usernameResults').innerHTML = html;
-}
-
-function displayNoResults(containerId, message) {
-    document.getElementById(containerId).innerHTML = `
-        <p class="card text-gray-400">${escapeHtml(message)}</p>
-    `;
-}
-
-// Add a card after the last result card, or into the empty panel (an earlier error may have cleared it)
-function appendResultCard(containerId, html) {
-    const container = document.getElementById(containerId);
-    const lastCard = container.querySelector('.result-card:last-child');
-    if (lastCard) lastCard.insertAdjacentHTML('afterend', html);
-    else container.insertAdjacentHTML('beforeend', html);
-}
-
-function displayError(containerId, message) {
-    document.getElementById(containerId).innerHTML = `
-        <p class="bg-red-900/20 border border-red-800 rounded-lg px-4 py-3 text-red-300 break-words">${escapeHtml(message)}</p>
-    `;
 }
 
 function copyValue(text) {
@@ -2679,4 +1150,18 @@ registerActions({
     closeMediaModal,
     closeContextModal,
     closeHistoryModal,
+    getCommonGroupsStat,
+    getUserStickers,
+    getSharedGroups,
+    getSharedGroupsWith,
 });
+
+// Already looked up in this investigation (Funstat credits)
+const recheckEarlierFunstat = watchEarlierLookups({
+    input: document.getElementById('userSearchInput'),
+    note: document.getElementById('earlierLookup'),
+    type: (value) => (/^\d+$/.test(cleanUserSearch(value)) ? 'telegram_id' : 'telegram_username'),
+    counts: (lookup) => lookup.service === 'funstat',
+    page: '/Osint-ToolKit-demo/funstat',
+});
+document.getElementById('userSearchType').addEventListener('change', () => recheckEarlierFunstat());

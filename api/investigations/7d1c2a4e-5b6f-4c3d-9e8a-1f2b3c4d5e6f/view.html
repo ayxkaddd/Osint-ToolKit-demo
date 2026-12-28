@@ -9,18 +9,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Investigation - OSINT Toolkit</title>
-    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg" type="image/svg+xml">
-    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico" sizes="any">
-    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg?v=a7a8413279" type="image/svg+xml">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico?v=1bde165b43" sizes="any">
+    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png?v=5be4c26c7e">
     <!-- Fonts and icons are served from here (static/vendor), not a CDN: nothing outside is contacted -->
-    <link href="/Osint-ToolKit-demo/static/vendor/fonts/jetbrains-mono.css" rel="stylesheet">
-    <link href="/Osint-ToolKit-demo/static/vendor/fontawesome/css/all.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/tailwind.css">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/style.css">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/services/username.css">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/notes.css">
+    <link href="/Osint-ToolKit-demo/static/vendor/fonts/jetbrains-mono.css?v=fa38cd8ba6" rel="stylesheet">
+    <link href="/Osint-ToolKit-demo/static/vendor/fontawesome/css/all.min.css?v=777e47fa13" rel="stylesheet">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/tailwind.css?v=0f9a74cd9c">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/style.css?v=a1ae05d375">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/services/username.css?v=a7d32870f9">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/notes.css?v=10e03d085f">
     
-<link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/investigation_results.css">
+<link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/investigation_results.css?v=9510818128">
 
 </head>
 
@@ -42,6 +42,7 @@
                         <form id="globalLookupForm" action="/Osint-ToolKit-demo/lookup" method="get" class="relative flex-1" role="search">
                             <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm"></i>
                             <input id="globalLookupInput" name="q" type="search" autocomplete="off" aria-label="Look up an identifier"
+                                title="Ctrl+K searches your cases, identifiers, notes and modules"
                                 placeholder="Look up an email, phone, @user, domain, IP…  ( / )"
                                 class="w-full bg-gray-900 border border-gray-700 rounded-lg py-2 pl-9 pr-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500">
                             <div id="globalLookupMenu" class="hidden absolute left-0 top-full mt-2 w-full min-w-[min(22rem,calc(100vw-2rem))] menu text-sm z-50"></div>
@@ -68,7 +69,7 @@
                                 <i class="fas fa-chevron-down text-sm transition-transform duration-200"
                                     id="dropdownIcon"></i>
                             </button>
-                            <script src="/Osint-ToolKit-demo/static/js/investigation_name.js"></script>
+                            <script src="/Osint-ToolKit-demo/static/js/investigation_name.js?v=54b668b395"></script>
 
                             <!-- Dropdown Menu -->
                             <div id="investigationsDropdownMenu"
@@ -114,7 +115,7 @@
                         </div>
 
                         <!-- Added quick notes button -->
-                        <button type="button" data-click="toggleNoteSidebar" title="Quick notes (Ctrl+K)" aria-label="Quick notes"
+                        <button type="button" data-click="toggleNoteSidebar" title="Quick notes (Alt+N)" aria-label="Quick notes"
                             class="flex items-center space-x-2 p-2 -m-2 hover:text-purple-400 transition-colors">
                             <i class="fas fa-sticky-note text-lg" aria-hidden="true"></i>
                             <span class="hidden lg:inline">Notes</span>
@@ -163,8 +164,20 @@
 
     <!-- Tabs -->
     <div class="flex gap-1 border-b border-gray-800 mb-5 scroll-mt-20" role="tablist">
-        <button type="button" data-tab="timeline" class="inv-tab active" title="Lookups and added results, in the order they were made">
+        <button type="button" data-tab="overview" class="inv-tab" title="What is known, what is new and what to look up next">
+            <i class="fas fa-house mr-2"></i>Overview
+        </button>
+        <button type="button" data-tab="timeline" class="inv-tab" title="Lookups and added results, in the order they were made">
             <i class="fas fa-layer-group mr-2"></i>Results <span id="resultsCountBadge" class="ml-1 text-xs text-gray-400"></span>
+        </button>
+        <button type="button" data-tab="table" class="inv-tab" title="Every account, breach and other record in rows, to sort, filter and export">
+            <i class="fas fa-table mr-2"></i>Table
+        </button>
+        <button type="button" data-tab="people" class="inv-tab" title="Which accounts are likely one person's, and why">
+            <i class="fas fa-user-group mr-2"></i>People
+        </button>
+        <button type="button" data-tab="map" class="inv-tab" title="The places the records name">
+            <i class="fas fa-map-location-dot mr-2"></i>Map
         </button>
         <button type="button" data-tab="events" class="inv-tab" title="Dates found inside the results: accounts created, domains registered, leaks, messages">
             <i class="fas fa-stream mr-2"></i>Timeline <span id="eventsCountBadge" class="ml-1 text-xs text-gray-400"></span>
@@ -177,7 +190,47 @@
         </button>
     </div>
 
-    <div id="timelinePanel" class="space-y-3">
+    <div id="overviewPanel" class="hidden"></div>
+
+    <div id="tablePanel" class="hidden">
+        <div class="flex flex-wrap items-center gap-2 mb-4">
+            <input type="search" id="tableSearchInput" placeholder="Filter by site, username, fact…"
+                class="flex-1 min-w-[12rem] bg-gray-900 border border-gray-700 rounded-lg py-2 px-3 text-white text-sm focus:outline-none focus:border-purple-500">
+            <select id="tableKindSelect" aria-label="Kind of record" class="bg-gray-900 border border-gray-700 rounded-lg py-2 px-3 text-white text-sm focus:outline-none focus:border-purple-500">
+                <option value="">Every kind</option>
+            </select>
+            <label class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer select-none"><input type="checkbox" id="tableLeakedOnly" class="pick-box">Leaked a password</label>
+            <span id="tableCount" class="text-xs text-gray-500"></span>
+            <a id="tableExport" href="#" class="btn-secondary !py-2" title="Every record of the case, for a spreadsheet"><i class="fas fa-download w-4 text-[13px] text-center mr-1.5" aria-hidden="true"></i>CSV</a>
+        </div>
+        <div id="tableRows"></div>
+    </div>
+
+    <div id="peoplePanel" class="hidden">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+            <p class="text-sm text-gray-400 max-w-3xl">Records that hold the same email, phone or profile photo are put together; the others are weighed against them. It is a guess with its reasons: your answers decide.</p>
+            <button type="button" id="comparePhotos" data-click="comparePhotos" class="btn-secondary hidden shrink-0 inline-flex items-center gap-1.5" title="Loads the profile photos from their sites and compares them"></button>
+        </div>
+        <div id="peopleList" class="space-y-4"></div>
+    </div>
+
+    <div id="mapPanel" class="hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-4">
+            <div class="relative h-[34rem] rounded-lg border border-gray-800 bg-gray-950 overflow-hidden select-none">
+                <svg id="mapCanvas" data-world="/Osint-ToolKit-demo/static/vendor/world/world.json?v=76508ab497" class="block w-full h-full cursor-grab active:cursor-grabbing" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Map of the places in this case"></svg>
+                <div id="mapMarks" class="absolute inset-0 pointer-events-none"></div>
+                <div class="absolute top-3 right-3 flex flex-col gap-1.5">
+                    <button type="button" data-click="zoomMapIn" class="btn-secondary !p-2" title="Closer" aria-label="Closer"><i class="fas fa-plus w-4 text-[12px] text-center"></i></button>
+                    <button type="button" data-click="zoomMapOut" class="btn-secondary !p-2" title="Further away" aria-label="Further away"><i class="fas fa-minus w-4 text-[12px] text-center"></i></button>
+                    <button type="button" data-click="fitMap" class="btn-secondary !p-2" title="Show every place" aria-label="Show every place"><i class="fas fa-expand w-4 text-[12px] text-center"></i></button>
+                </div>
+                <div class="absolute bottom-2 left-3 text-[11px] text-gray-500">Dashed marks are approximate. Places: GeoNames. Outline: Natural Earth.</div>
+            </div>
+            <div id="mapList" class="space-y-2 lg:max-h-[34rem] overflow-y-auto custom-scrollbar"></div>
+        </div>
+    </div>
+
+    <div id="timelinePanel" class="space-y-3 hidden">
         <div class="flex flex-col md:flex-row items-start md:items-center justify-end gap-2 mb-2">
             <button type="button" data-click="openManualModal" title="Add a screenshot, file or text found outside the toolkit"
                 class="md:mr-auto px-3 py-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg text-sm flex items-center gap-1.5">
@@ -529,7 +582,7 @@
             </div>
             <div class="space-y-4">
                 <div class="flex items-center space-x-4">
-                    <img id="updateAuthorAvatar" class="w-12 h-12 rounded-full" src="/Osint-ToolKit-demo/static/avatar_placeholder.png" alt="Author avatar">
+                    <img id="updateAuthorAvatar" class="w-12 h-12 rounded-full" src="/Osint-ToolKit-demo/static/avatar_placeholder.png?v=668e72d7d0" alt="Author avatar">
                     <div>
                         <h3 id="updateAuthorName" class="font-semibold"></h3>
                         <p id="updateDate" class="text-sm text-gray-400"></p>
@@ -593,24 +646,36 @@
 
     <!-- main.js is a module (deferred); the scripts after it are deferred too, so they run
          in this order once the page is parsed, after main.js has set the shared globals -->
-    <script type="module" src="/Osint-ToolKit-demo/static/js/main.js"></script>
+    <script type="module" src="/Osint-ToolKit-demo/static/js/main.js?v=a8ac4fdf0b"></script>
     <!-- Shared by result views and notes (snapshots of results render like the investigation page) -->
-    <script defer src="/Osint-ToolKit-demo/static/js/masonry.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/oi_cards.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/ghunt_cards.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/result_renderers.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/plugin_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/masonry.js?v=b7e2b9f42f"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/oi_cards.js?v=92ca715206"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/ghunt_cards.js?v=830d464ac8"></script>
+    <!-- the views first: result_renderers.js lists them by module -->
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/added.js?v=bb7676d169"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/web.js?v=9568cec706"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/domains.js?v=5997b47ebd"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/accounts.js?v=7ecacc4285"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/people.js?v=a5b4cee0a7"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/oathnet.js?v=87e33c6284"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/result_renderers.js?v=0fcc159fb7"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/plugin_cards.js?v=6612ac8df6"></script>
     <script defer src="/Osint-ToolKit-demo/api/plugins/client.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/notes.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/notes.js?v=7a062bbcc1"></script>
     
 <script type="application/json" id="investigationId">"7d1c2a4e-5b6f-4c3d-9e8a-1f2b3c4d5e6f"</script>
-<script defer src="/Osint-ToolKit-demo/static/js/investigation_results.js"></script>
-<script defer src="/Osint-ToolKit-demo/static/vendor/cytoscape/cytoscape.min.js"></script>
-<script defer src="/Osint-ToolKit-demo/static/vendor/d3-hierarchy/d3-hierarchy.min.js"></script>
-<script defer src="/Osint-ToolKit-demo/static/vendor/cytoscape-fcose/layout-base.js"></script>
-<script defer src="/Osint-ToolKit-demo/static/vendor/cytoscape-fcose/cose-base.js"></script>
-<script defer src="/Osint-ToolKit-demo/static/vendor/cytoscape-fcose/cytoscape-fcose.js"></script>
-<script type="module" src="/Osint-ToolKit-demo/static/js/graph/index.js"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/case/overview.js?v=3d5f9bf7d6"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/case/custody.js?v=c38cdd9724"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/case/table.js?v=92bf7bf35a"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/case/map.js?v=bb7676d169"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/case/people.js?v=07e6957b7a"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/case/identifiers.js?v=83d307d046"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/case/events.js?v=fe5f3b755a"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/case/manual.js?v=ca6044f387"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/investigation_results.js?v=c48fc277d8"></script>
+<!-- The graph's libraries (about 1 MB) load when the Graph tab is first opened (graph/index.js) -->
+<script type="application/json" id="graphLibraries">["/Osint-ToolKit-demo/static/vendor/cytoscape/cytoscape.min.js?v=2170fc5b5f", "/Osint-ToolKit-demo/static/vendor/d3-hierarchy/d3-hierarchy.min.js?v=b839ad2245", "/Osint-ToolKit-demo/static/vendor/cytoscape-fcose/layout-base.js?v=409c1431b6", "/Osint-ToolKit-demo/static/vendor/cytoscape-fcose/cose-base.js?v=2d150e529a", "/Osint-ToolKit-demo/static/vendor/cytoscape-fcose/cytoscape-fcose.js?v=06e817b9ce"]</script>
+<script type="module" src="/Osint-ToolKit-demo/static/js/graph/index.js?v=1027eacc74"></script>
 
     
 </body>

@@ -5,6 +5,7 @@ import { earlierLookups, externalSitesHtml, sharedCache, sharedExclude } from '.
 import { currentInvestigationId, loadInvestigations, syncCurrentInvestigation } from './investigations.js';
 import { refreshJobs, startJob } from './jobs.js';
 import { setupLinkHtml, setupQuickLookup } from './lookup_box.js';
+import { openWatchDialog } from './watch.js';
 
 // ---------------------------------------------------------------------------
 // Pivot menu: any identifier -> look it up with another module.
@@ -95,6 +96,7 @@ export async function openPivotMenu(type, value, anchor, options = {}) {
     ${externalSitesHtml(sites, type, value)}
     <div class="px-3 py-2 border-t border-gray-700 flex justify-between text-xs">
         <button type="button" data-copy="${escapeAttr(value)}" class="text-gray-400 hover:text-white"><i class="fas fa-copy mr-1"></i>Copy</button>
+        ${investigationId && modules.length ? '<button type="button" data-pivot-watch class="text-gray-400 hover:text-white" title="Look it up again on a schedule and see only what is new"><i class="fas fa-eye mr-1"></i>Watch</button>' : ''}
         <a href="/Osint-ToolKit-demo/lookup?q=${encodeURIComponent(value)}" class="text-purple-300 hover:text-white">All lookups for this →</a>
     </div>`;
     document.body.appendChild(menu);
@@ -106,6 +108,11 @@ export async function openPivotMenu(type, value, anchor, options = {}) {
     menu.style.left = `${left}px`;
 
     menu.addEventListener('click', async (event) => {
+        if (event.target.closest('[data-pivot-watch]')) {
+            closePivotMenu();
+            openWatchDialog(type, value);
+            return;
+        }
         const run = event.target.closest('[data-pivot-run]');
         if (run) {
             run.disabled = true;
@@ -158,9 +165,11 @@ const PIVOT_SHAPES = {
     gaia_id: /^\d{15,25}$/,
     // 2-4 words of letters (any alphabet), initials allowed: "John Smith", "Петренко Олександр Іванович"
     name: /^(?=.*\p{L}{2}.*\s.*\p{L}{2})[\p{L}][\p{L}'’ʼ.-]*(?:\s+[\p{L}][\p{L}'’ʼ.-]*){1,3}$/u,
-    // as services/entities.py PAYMENT_LINK_RE and SITE_ID_RE
+    // as services/entities.py PAYMENT_LINK_RE, SHARE_LINK_RE (its sites) and SITE_ID_RE
     payment_link:
-        /^(?:https?:\/\/)?(?:www\.)?(?:checkout\.stripe\.com\/[a-z]\/pay\/cs_(?:live|test)_\w+(?:#\S+)?|(?:buy|donate|book)\.stripe\.com\/\w{6,}|pay\.sumup\.com\/b2c\/\w{4,}|revolut\.me\/@?[\w.-]*\w|pots\.lydia\.me\/collect\/[\w.-]*\w)$/i,
+        /^(?:https?:\/\/)?(?:www\.)?(?:checkout\.stripe\.com\/[a-z]\/pay\/cs_(?:live|test)_\w+(?:#\S+)?|(?:buy|donate|book)\.stripe\.com\/\w{6,}|pay\.sumup\.com\/(?:b2c|r\/s|r)\/\w{4,}|revolut\.me\/(?:(?:p|r|splitbill)\/[\w-]{3,}|@?[\w.-]*\w(?:\/pocket\/[\w-]+)?)|pots\.lydia\.me\/collect\/[\w.-]*\w(?:\?id=[\w.-]*\w)?|send\.monobank\.ua\/(?:jar\/)?[A-Za-z0-9]{8,12})$/i,
+    share_link:
+        /^(?:https?:\/\/)?(?:(?:vm|vt)\.tiktok\.com\/|(?:www\.|m\.)?tiktok\.com\/t\/|(?:www\.)?instagram\.com\/(?:p|reels?)\/[\w-]+\/?\?\S*igsh|pin\.it\/|(?:[a-z0-9-]+\.)?substack\.com\/\S*[?&]r=|suno\.com\/s\/|(?:www\.|old\.)?reddit\.com\/r\/\w+\/s\/|discord\.gg\/|(?:www\.)?discord(?:app)?\.com\/invite\/|(?:t|telegram)\.me\/(?:joinchat\/|\+)[\w-]{20,}|(?:chatgpt\.com|chat\.openai\.com)\/share\/|claude\.ai\/share\/|(?:www\.)?perplexity\.ai\/search\/|[a-z0-9-]+-my\.sharepoint\.com\/:[a-z]:\/g\/personal\/|(?:docs|drive|script|jamboard)\.google\.com\/|(?:www\.)?google\.com\/maps\/d\/|(?:www\.)?notion\.so\/|[a-z0-9-]+\.notion\.site|github\.com\/[\w-]+\/[\w.-]+\/(?:commit|pull\/\d+\/commits)\/[0-9a-f]{7,40}|gitlab\.com\/\S+\/-\/commit\/[0-9a-f]{7,40}|(?:[a-z]{2,3}\.|www\.)?linkedin\.com\/(?:posts|feed\/update)\/\S*[?&]rcm=ACoAA|(?:calendar\.google\.com|(?:www\.)?google\.com)\/calendar\/\S*(?:[?&](?:eid|cid|src)=|\/eventedit\/|\/ical\/)|teams\.microsoft\.com\/l\/(?:meetup-join|chat|channel|team|message)\/|forms\.(?:office\.com|microsoft\.com|cloud\.microsoft)\/(?:pages\/responsepage\.aspx\?\S*id=|[re]\/)|outlook\.(?:office365|office)\.com\/(?:owa\/calendar\/\S+(?:@|%40)\S+\/bookings|book\/\S+(?:@|%40)|bookwithme\/user\/)|(?:www\.)?icloud\.com\/(?:sharedalbum\/#[AB]|(?:iclouddrive|notes|pages|numbers|keynote|freeform)\/[\w-]{20,})|1drv\.ms\/[a-z]\/(?:s!|c\/[0-9a-f]{16}\/)|onedrive\.live\.com\/\S*[?&](?:cid|resid|redeem)=|s\.team\/p\/[bcdfghjkmnpqrtvw]{1,6}-[bcdfghjkmnpqrtvw]{1,6}|go\.bsky\.app\/\w{5,}|bsky\.app\/(?:starter-pack|start)\/|xhslink\.com\/|(?:www\.)?xiaohongshu\.com\/\S*[?&]appuid=[0-9a-f]{24}|(?:www\.)?loom\.com\/(?:share|embed)\/[0-9a-f]{32}|(?:[a-z0-9-]+\.)*box\.com\/s\/[a-z0-9]{20,})\S*$/i,
     site_id:
         /^(?:acct_[A-Za-z0-9]{16}|UA-\d{4,10}|G-[A-Z0-9]{6,12}|GTM-[A-Z0-9]{4,9}|ca-pub-\d{10,20}|fb-pixel-\d{10,20}|ym-\d{5,10})$/,
 };
@@ -241,7 +250,9 @@ export function pivotField(key, value, label = null) {
 // Free text (a snippet, bio or message): escaped, with the emails and +phone numbers in it clickable.
 // known: identifiers the server found in this text [{type, value, display}] (things added by hand:
 // names, numbers written without "+"), made clickable where they are written.
-export const TEXT_IDENTIFIER_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}|\+\d[\d\s().-]{7,18}\d/g;
+// A date after a number isn't part of it ("+380671234567 2026-12-24"; PHONE_TEXT_RE in services/entities.py).
+export const TEXT_IDENTIFIER_RE =
+    /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}|\+\d(?:(?!\s+(?:(?:19|20)\d\d([-./])\d{1,2}\1\d{1,2}|\d{1,2}([-./])\d{1,2}\2(?:19|20)\d\d)(?!\d))[\d\s().-]){7,18}\d/g;
 
 export function pivotInText(text, known = []) {
     const source = String(text ?? '');
@@ -452,8 +463,9 @@ document.addEventListener('keydown', (event) => {
 // Boot
 // ---------------------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', async () => {
-    await syncCurrentInvestigation();
-    await loadInvestigations();
+    // the jobs tray doesn't depend on the case: asked at once, alongside it
+    refreshJobs();
+    await loadInvestigations(syncCurrentInvestigation());
 
     // Deep link from the investigation page: /<module>?load_result=<id>&investigation=<id>
     const params = new URLSearchParams(window.location.search);
@@ -464,8 +476,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     checkExistingResults();
     prefillFromQuery();
-    refreshJobs();
     setupQuickLookup();
+    // The modules and their readiness, ready before a menu or the lookup box needs them
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+    idle(() => getModules());
     const lookupInput = document.getElementById('globalLookupInput');
     if (lookupInput && window.location.pathname === '/Osint-ToolKit-demo/lookup') lookupInput.value = params.get('q') || '';
 });

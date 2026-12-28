@@ -9,16 +9,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Payment link - OSINT Toolkit</title>
-    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg" type="image/svg+xml">
-    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico" sizes="any">
-    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg?v=a7a8413279" type="image/svg+xml">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico?v=1bde165b43" sizes="any">
+    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png?v=5be4c26c7e">
     <!-- Fonts and icons are served from here (static/vendor), not a CDN: nothing outside is contacted -->
-    <link href="/Osint-ToolKit-demo/static/vendor/fonts/jetbrains-mono.css" rel="stylesheet">
-    <link href="/Osint-ToolKit-demo/static/vendor/fontawesome/css/all.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/tailwind.css">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/style.css">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/services/username.css">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/notes.css">
+    <link href="/Osint-ToolKit-demo/static/vendor/fonts/jetbrains-mono.css?v=fa38cd8ba6" rel="stylesheet">
+    <link href="/Osint-ToolKit-demo/static/vendor/fontawesome/css/all.min.css?v=777e47fa13" rel="stylesheet">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/tailwind.css?v=0f9a74cd9c">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/style.css?v=a1ae05d375">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/services/username.css?v=a7d32870f9">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/notes.css?v=10e03d085f">
     
 </head>
 
@@ -40,6 +40,7 @@
                         <form id="globalLookupForm" action="/Osint-ToolKit-demo/lookup" method="get" class="relative flex-1" role="search">
                             <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm"></i>
                             <input id="globalLookupInput" name="q" type="search" autocomplete="off" aria-label="Look up an identifier"
+                                title="Ctrl+K searches your cases, identifiers, notes and modules"
                                 placeholder="Look up an email, phone, @user, domain, IP…  ( / )"
                                 class="w-full bg-gray-900 border border-gray-700 rounded-lg py-2 pl-9 pr-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500">
                             <div id="globalLookupMenu" class="hidden absolute left-0 top-full mt-2 w-full min-w-[min(22rem,calc(100vw-2rem))] menu text-sm z-50"></div>
@@ -66,7 +67,7 @@
                                 <i class="fas fa-chevron-down text-sm transition-transform duration-200"
                                     id="dropdownIcon"></i>
                             </button>
-                            <script src="/Osint-ToolKit-demo/static/js/investigation_name.js"></script>
+                            <script src="/Osint-ToolKit-demo/static/js/investigation_name.js?v=54b668b395"></script>
 
                             <!-- Dropdown Menu -->
                             <div id="investigationsDropdownMenu"
@@ -112,7 +113,7 @@
                         </div>
 
                         <!-- Added quick notes button -->
-                        <button type="button" data-click="toggleNoteSidebar" title="Quick notes (Ctrl+K)" aria-label="Quick notes"
+                        <button type="button" data-click="toggleNoteSidebar" title="Quick notes (Alt+N)" aria-label="Quick notes"
                             class="flex items-center space-x-2 p-2 -m-2 hover:text-purple-400 transition-colors">
                             <i class="fas fa-sticky-note text-lg" aria-hidden="true"></i>
                             <span class="hidden lg:inline">Notes</span>
@@ -141,27 +142,30 @@
         
 <div class="page max-w-3xl">
     <h1 class="page-title">Payment link</h1>
-    <p class="page-lead">Who a Stripe, SumUp, Revolut or Lydia payment link pays, without paying.</p>
+    <p class="page-lead">Who a payment link pays, without paying: Stripe, SumUp, Revolut, Lydia and monobank jars.</p>
 
-    <form id="paymentForm" class="space-y-3">
-        <div class="flex gap-3">
-            <input id="paymentInput" type="text" autocomplete="off" class="field flex-1"
-                placeholder="https://checkout.stripe.com/c/pay/cs_live_...#...">
-            <button type="submit" id="paymentSubmit" class="btn-primary">Look up</button>
-        </div>
-        <label class="flex items-start gap-2 text-sm text-gray-400 cursor-pointer">
-            <input type="checkbox" id="paymentSumupEmail" class="pick-box mt-0.5">
-            <span>Also read a SumUp merchant's email. SumUp only says it when a card payment starts: this leaves a
-                failed payment attempt the merchant can see, and uses up one of the link's few attempts.</span>
-        </label>
+    <form id="paymentForm" class="flex gap-3">
+        <input id="paymentInput" type="text" autocomplete="off" class="field flex-1"
+            placeholder="https://buy.stripe.com/…, revolut.me/…, send.monobank.ua/jar/…">
+        <button type="submit" id="paymentSubmit" class="btn-primary">Look up</button>
     </form>
 
     <details class="mt-4 text-sm text-gray-400">
-        <summary class="cursor-pointer text-gray-300">Where to get a Stripe link</summary>
-        <p class="mt-2">Most shops make a new checkout for each order, so there is no link on the site itself. Open the
-            shop's checkout (log in if it asks), then copy the whole address from the browser's address bar, including
-            the part after <span class="font-mono">#</span>: it holds the shop's key. A checkout lasts at most a day.
-            Payment links (<span class="font-mono">buy.stripe.com/…</span>) don't expire.</p>
+        <summary class="cursor-pointer text-gray-300">What each link gives</summary>
+        <dl class="mt-2 space-y-2">
+            <div><dt class="text-gray-300">Stripe payment link <span class="font-mono text-gray-500">buy.stripe.com/…</span></dt>
+                <dd>The business name, support email and phone, website, country, card statement name and Stripe account. These links don't expire.</dd></div>
+            <div><dt class="text-gray-300">Stripe checkout <span class="font-mono text-gray-500">checkout.stripe.com/c/pay/cs_…#…</span></dt>
+                <dd>The same. Most shops make a checkout per order, so there is none on the site: open the shop's checkout and copy the whole address, with the part after <span class="font-mono">#</span>, which holds the shop's key. A checkout lasts at most a day.</dd></div>
+            <div><dt class="text-gray-300">SumUp <span class="font-mono text-gray-500">pay.sumup.com/b2c/…</span></dt>
+                <dd>The merchant's name, merchant code and country.</dd></div>
+            <div><dt class="text-gray-300">Revolut <span class="font-mono text-gray-500">revolut.me/name, /p/…, /r/…, /splitbill/…</span></dt>
+                <dd>The person's first and last name, country, plan, whether the account is personal or business, and the bank details a payer gets for a transfer (account holder, IBAN). For a money request or transfer link, who made it.</dd></div>
+            <div><dt class="text-gray-300">Lydia pot <span class="font-mono text-gray-500">pots.lydia.me/collect/…</span></dt>
+                <dd>The organiser, the pot's IBAN and what it collected.</dd></div>
+            <div><dt class="text-gray-300">monobank jar <span class="font-mono text-gray-500">send.monobank.ua/jar/…</span></dt>
+                <dd>The owner's name, the jar's title and description, what it collected and its goal.</dd></div>
+        </dl>
     </details>
 
     <div id="paymentLoading" class="hidden loading-line"><i class="fas fa-spinner fa-spin mr-2"></i>Asking the payment page…</div>
@@ -266,7 +270,7 @@
             </div>
             <div class="space-y-4">
                 <div class="flex items-center space-x-4">
-                    <img id="updateAuthorAvatar" class="w-12 h-12 rounded-full" src="/Osint-ToolKit-demo/static/avatar_placeholder.png" alt="Author avatar">
+                    <img id="updateAuthorAvatar" class="w-12 h-12 rounded-full" src="/Osint-ToolKit-demo/static/avatar_placeholder.png?v=668e72d7d0" alt="Author avatar">
                     <div>
                         <h3 id="updateAuthorName" class="font-semibold"></h3>
                         <p id="updateDate" class="text-sm text-gray-400"></p>
@@ -330,17 +334,24 @@
 
     <!-- main.js is a module (deferred); the scripts after it are deferred too, so they run
          in this order once the page is parsed, after main.js has set the shared globals -->
-    <script type="module" src="/Osint-ToolKit-demo/static/js/main.js"></script>
+    <script type="module" src="/Osint-ToolKit-demo/static/js/main.js?v=a8ac4fdf0b"></script>
     <!-- Shared by result views and notes (snapshots of results render like the investigation page) -->
-    <script defer src="/Osint-ToolKit-demo/static/js/masonry.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/oi_cards.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/ghunt_cards.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/result_renderers.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/plugin_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/masonry.js?v=b7e2b9f42f"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/oi_cards.js?v=92ca715206"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/ghunt_cards.js?v=830d464ac8"></script>
+    <!-- the views first: result_renderers.js lists them by module -->
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/added.js?v=bb7676d169"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/web.js?v=9568cec706"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/domains.js?v=5997b47ebd"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/accounts.js?v=7ecacc4285"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/people.js?v=a5b4cee0a7"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/oathnet.js?v=87e33c6284"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/result_renderers.js?v=0fcc159fb7"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/plugin_cards.js?v=6612ac8df6"></script>
     <script defer src="/Osint-ToolKit-demo/api/plugins/client.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/notes.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/notes.js?v=7a062bbcc1"></script>
     
-<script defer src="/Osint-ToolKit-demo/static/js/services/payment.js"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/services/payment.js?v=b8f799044f"></script>
 
     
 </body>

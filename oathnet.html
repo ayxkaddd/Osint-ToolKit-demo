@@ -9,16 +9,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OathNet - OSINT Toolkit</title>
-    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg" type="image/svg+xml">
-    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico" sizes="any">
-    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg?v=a7a8413279" type="image/svg+xml">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico?v=1bde165b43" sizes="any">
+    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png?v=5be4c26c7e">
     <!-- Fonts and icons are served from here (static/vendor), not a CDN: nothing outside is contacted -->
-    <link href="/Osint-ToolKit-demo/static/vendor/fonts/jetbrains-mono.css" rel="stylesheet">
-    <link href="/Osint-ToolKit-demo/static/vendor/fontawesome/css/all.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/tailwind.css">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/style.css">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/services/username.css">
-    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/notes.css">
+    <link href="/Osint-ToolKit-demo/static/vendor/fonts/jetbrains-mono.css?v=fa38cd8ba6" rel="stylesheet">
+    <link href="/Osint-ToolKit-demo/static/vendor/fontawesome/css/all.min.css?v=777e47fa13" rel="stylesheet">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/tailwind.css?v=0f9a74cd9c">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/style.css?v=a1ae05d375">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/services/username.css?v=a7d32870f9">
+    <link rel="stylesheet" href="/Osint-ToolKit-demo/static/css/notes.css?v=10e03d085f">
     
 </head>
 
@@ -40,6 +40,7 @@
                         <form id="globalLookupForm" action="/Osint-ToolKit-demo/lookup" method="get" class="relative flex-1" role="search">
                             <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm"></i>
                             <input id="globalLookupInput" name="q" type="search" autocomplete="off" aria-label="Look up an identifier"
+                                title="Ctrl+K searches your cases, identifiers, notes and modules"
                                 placeholder="Look up an email, phone, @user, domain, IP…  ( / )"
                                 class="w-full bg-gray-900 border border-gray-700 rounded-lg py-2 pl-9 pr-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500">
                             <div id="globalLookupMenu" class="hidden absolute left-0 top-full mt-2 w-full min-w-[min(22rem,calc(100vw-2rem))] menu text-sm z-50"></div>
@@ -66,7 +67,7 @@
                                 <i class="fas fa-chevron-down text-sm transition-transform duration-200"
                                     id="dropdownIcon"></i>
                             </button>
-                            <script src="/Osint-ToolKit-demo/static/js/investigation_name.js"></script>
+                            <script src="/Osint-ToolKit-demo/static/js/investigation_name.js?v=54b668b395"></script>
 
                             <!-- Dropdown Menu -->
                             <div id="investigationsDropdownMenu"
@@ -112,7 +113,7 @@
                         </div>
 
                         <!-- Added quick notes button -->
-                        <button type="button" data-click="toggleNoteSidebar" title="Quick notes (Ctrl+K)" aria-label="Quick notes"
+                        <button type="button" data-click="toggleNoteSidebar" title="Quick notes (Alt+N)" aria-label="Quick notes"
                             class="flex items-center space-x-2 p-2 -m-2 hover:text-purple-400 transition-colors">
                             <i class="fas fa-sticky-note text-lg" aria-hidden="true"></i>
                             <span class="hidden lg:inline">Notes</span>
@@ -140,50 +141,35 @@
         </div>
         
 <div class="page">
-    <div class="flex items-center gap-3 flex-wrap">
-        <h1 class="page-title !mb-0">OathNet</h1>
-        <a href="/Osint-ToolKit-demo/plugins" class="px-2 py-0.5 rounded-md text-xs bg-purple-500/15 text-purple-300 border border-purple-500/30 hover:text-white">
-            <i class="fas fa-puzzle-piece mr-1"></i>Plugin</a>
-    </div>
-    <p class="page-lead mt-3">
-        </p>
+    <h1 class="page-title">OathNet</h1>
+    <p class="page-lead">Breach records, logins stolen by infostealers and the infected computers they came from.
+        <span id="oathnetLeft" class="text-gray-300"></span></p>
 
-    
-    
-    
-    <div class="mb-5 px-4 py-3 rounded-lg bg-gray-800/60 border border-gray-700 text-sm text-gray-300">
-        <i class="fas fa-key mr-2 text-purple-300"></i>Needs OATHNET_API_KEY -
-        <a href="/Osint-ToolKit-demo/settings" class="underline">add it in Settings</a>.
-    </div>
-    
-
-    <div class="flex flex-col md:flex-row gap-3">
-        <div id="pluginType" class="segmented shrink-0">
-            
-            <button type="button" data-type="email" class="active">Email</button>
-            
-            <button type="button" data-type="phone" class="">Phone</button>
-            
-            <button type="button" data-type="username" class="">Username</button>
-            
-            <button type="button" data-type="text" class="">Free text</button>
-            
+    <form id="oathnetForm" class="flex flex-col md:flex-row gap-3">
+        <div class="segmented shrink-0">
+            <button type="button" class="oathnet-kind" data-type="auto">Auto</button>
+            <button type="button" class="oathnet-kind" data-type="email" title="Email"><i class="fas fa-envelope" aria-hidden="true"></i>Email</button>
+            <button type="button" class="oathnet-kind" data-type="username" title="Username"><i class="fas fa-user" aria-hidden="true"></i>Username</button>
+            <button type="button" class="oathnet-kind" data-type="phone" title="Phone"><i class="fas fa-phone" aria-hidden="true"></i>Phone</button>
+            <button type="button" class="oathnet-kind" data-type="ip" title="IP address">IP</button>
+            <button type="button" class="oathnet-kind" data-type="domain" title="Domain">Domain</button>
+            <button type="button" class="oathnet-kind" data-type="name" title="Full name">Name</button>
+            <button type="button" class="oathnet-kind" data-type="discord_id" title="Discord user ID"><i class="fab fa-discord" aria-hidden="true"></i>Discord</button>
         </div>
-        <input type="text" id="pluginInput" autocomplete="off" class="field flex-1"
-            placeholder="Email or Phone or Username or Free text">
-        <button type="button" id="pluginRun" class="btn-primary">Look up</button>
-    </div>
-    <div id="pluginActions" class="hidden flex flex-wrap items-center gap-2 mt-3 text-sm text-gray-400"></div>
+        <input type="text" id="oathnetInput" autocomplete="off" class="field flex-1"
+            placeholder="Email, username, phone, IP, domain, name or Discord ID">
+        <button type="submit" id="oathnetSubmit" class="btn-primary">Search</button>
+    </form>
+    <input type="hidden" id="oathnetKind" value="auto">
+    <p id="earlierLookup" class="hidden text-xs text-amber-300/90 mt-2"></p>
+    <label id="oathnetExtrasLine" class="flex items-center gap-2 mt-3 text-sm text-gray-300 cursor-pointer">
+        <input type="checkbox" id="oathnetExtras" class="pick-box" checked>
+        <span>Also <span id="oathnetExtrasText"></span></span>
+    </label>
+    <p class="text-xs text-gray-500 mt-2">A search takes one lookup from your OathNet plan's daily ones; the other lookups, the next pages and a log's files are asked in the same search session for an hour.</p>
 
-    <section id="pluginResult" class="mt-6 hidden">
-        <div id="pluginStatus" class="flex items-center gap-3 mb-5 text-sm text-gray-300">
-            <span id="pluginStatusIcon" class="w-4 flex justify-center shrink-0"></span>
-            <span id="pluginStatusText" class="flex-1"></span>
-            <button type="button" id="pluginStop" class="hidden btn-secondary !py-1 !px-3 text-xs">Stop</button>
-        </div>
-        <div id="pluginError" class="hidden mb-5 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-300 break-words"></div>
-        <div id="pluginCards"></div>
-    </section>
+    <div id="oathnetLoading" class="hidden loading-line"><i class="fas fa-spinner fa-spin mr-2"></i>Searching OathNet…</div>
+    <div id="oathnetResult" class="mt-6"></div>
 </div>
 
     </main>
@@ -284,7 +270,7 @@
             </div>
             <div class="space-y-4">
                 <div class="flex items-center space-x-4">
-                    <img id="updateAuthorAvatar" class="w-12 h-12 rounded-full" src="/Osint-ToolKit-demo/static/avatar_placeholder.png" alt="Author avatar">
+                    <img id="updateAuthorAvatar" class="w-12 h-12 rounded-full" src="/Osint-ToolKit-demo/static/avatar_placeholder.png?v=668e72d7d0" alt="Author avatar">
                     <div>
                         <h3 id="updateAuthorName" class="font-semibold"></h3>
                         <p id="updateDate" class="text-sm text-gray-400"></p>
@@ -348,18 +334,24 @@
 
     <!-- main.js is a module (deferred); the scripts after it are deferred too, so they run
          in this order once the page is parsed, after main.js has set the shared globals -->
-    <script type="module" src="/Osint-ToolKit-demo/static/js/main.js"></script>
+    <script type="module" src="/Osint-ToolKit-demo/static/js/main.js?v=a8ac4fdf0b"></script>
     <!-- Shared by result views and notes (snapshots of results render like the investigation page) -->
-    <script defer src="/Osint-ToolKit-demo/static/js/masonry.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/oi_cards.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/ghunt_cards.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/result_renderers.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/plugin_cards.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/masonry.js?v=b7e2b9f42f"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/oi_cards.js?v=92ca715206"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/ghunt_cards.js?v=830d464ac8"></script>
+    <!-- the views first: result_renderers.js lists them by module -->
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/added.js?v=bb7676d169"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/web.js?v=9568cec706"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/domains.js?v=5997b47ebd"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/accounts.js?v=7ecacc4285"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/people.js?v=a5b4cee0a7"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/renderers/oathnet.js?v=87e33c6284"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/result_renderers.js?v=0fcc159fb7"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/plugin_cards.js?v=6612ac8df6"></script>
     <script defer src="/Osint-ToolKit-demo/api/plugins/client.js"></script>
-    <script defer src="/Osint-ToolKit-demo/static/js/notes.js"></script>
+    <script defer src="/Osint-ToolKit-demo/static/js/notes.js?v=7a062bbcc1"></script>
     
-<script type="application/json" id="pluginInfo">{"accepts": [{"label": "Email", "type": "email"}, {"label": "Phone", "type": "phone"}, {"label": "Username", "type": "username"}, {"label": "Free text", "type": "text"}], "actions": [], "blocked": null, "cost": "free", "cost_note": "", "description": "", "editable": false, "enabled": true, "error": null, "folder": "plugins/oathnet", "has_renderer": false, "hosts": ["oathnet.org"], "icon": "puzzle-piece", "icon_url": "/Osint-ToolKit-demo/api/oi/icon/oathnet.org", "id": "oathnet", "kind": "yaml", "missing_settings": ["OATHNET_API_KEY"], "name": "OathNet", "page": "/Osint-ToolKit-demo/plugins/oathnet", "placeholder": "", "settings": [{"configured": false, "help": "", "key": "OATHNET_API_KEY", "label": "API key", "own": true, "required": true, "secret": true}], "site": "oathnet.org", "source": "bundled", "speed": "fast", "trusted": true, "warnings": []}</script>
-<script defer src="/Osint-ToolKit-demo/static/js/services/plugin.js"></script>
+<script defer src="/Osint-ToolKit-demo/static/js/services/oathnet.js?v=9529cbcb42"></script>
 
     
 </body>

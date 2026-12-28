@@ -11,7 +11,7 @@
     const realFetch = window.fetch.bind(window);
     const STATE_KEY = `osint-demo:${BASE}:${C.built}`;
     const APP_PATHS = new RegExp(
-        `"/(${['api', 'static', 'investigations', 'dashboard', 'lookup', 'settings', 'plugins', 'username', 'gitfive', 'ns', 'oi', 'cavalier', 'website', 'payment', 'whois', 'phone', 'telegram_auth', 'vk', 'dnsrecon', 'ghunt', 'face-search', 'funstat', 'websearch', 'ip', 'notes', 'reports', 'demo'].join('|')})(?=[/"?#])`,
+        `"/(${['api', 'static', 'investigations', 'dashboard', 'lookup', 'settings', 'plugins', 'username', 'gitfive', 'ns', 'oi', 'cavalier', 'website', 'email-accounts', 'phone-accounts', 'email-finder', 'share-link', 'oathnet', 'payment', 'whois', 'phone', 'telegram_auth', 'vk', 'dnsrecon', 'ghunt', 'face-search', 'funstat', 'websearch', 'ip', 'notes', 'reports', 'demo'].join('|')})(?=[/"?#])`,
         'g'
     );
 
@@ -230,6 +230,15 @@
             return json({ status: 'success' });
         }
 
+        if (rest === '/trash') return json((await recorded('core', '/api/investigations/trash')).body);
+        if (rest === '/results/legacy') {
+            const wanted = query.get('service_name');
+            const all = state.current && state.investigations[state.current] ? await resultList(state.current) : [];
+            const results = all.filter((r) => !wanted || r.service_name === wanted);
+            return json({ status: 'success', count: results.length, results });
+        }
+        if (rest === '/import') return notInDemo('Importing a case');
+        if (rest.startsWith('/trash/')) return notInDemo('Recently deleted');
         const m = rest.match(/^\/([0-9a-f-]{36})(\/.*)?$/);
         if (!m) return notFound();
         const id = m[1];
@@ -295,6 +304,10 @@
                 return json({ status: 'success', triage: own.triage[rid] });
             }
             if (sub === '/identifiers' && method === 'POST') return notInDemo('Adding identifiers by hand');
+            if (sub === '/custody') {
+                const answer = added || removed ? null : await invRecorded(id, `/results/${rid}/custody`);
+                return answer ? json(answer.body, answer.status) : notFound();
+            }
             if (sub === '/changes') return json({ status: 'success', changes: null });
             if (sub === '/references') {
                 if (added || removed || id !== C.sample) return json({ status: 'success', notes: [] });
@@ -395,6 +408,16 @@
             const snapshot = own.snapshots[r[1]];
             return snapshot ? json({ status: 'success', snapshot }) : notFound('Snapshot not found');
         }
+        // the case's tabs: recorded, as the graph is
+        if (method === 'GET' && ['/overview', '/table', '/places', '/people', '/watches', '/captures', '/last', '/custody'].includes(path)) {
+            if (query.get('format') === 'csv') return notInDemo('CSV export');
+            const answer = await invRecorded(id, path);
+            return answer ? json(answer.body, answer.status) : notFound();
+        }
+        if (path === '/capture') return notInDemo('Saving a page as proof');
+        if (path.startsWith('/watches')) return notInDemo('Watching');
+        if (path.startsWith('/people')) return notInDemo('Saying who is who');
+        if (path === '/custody/check') return notInDemo('Checking the originals');
         if (path === '/note-images' || path === '/manual') return notInDemo('Uploading files');
         if (path.startsWith('/graph')) return graphApi(id, method, path, query, body);
         if (path === '/export') return notInDemo('Export');
@@ -517,6 +540,7 @@
         ip: '104.21.199.99',
         tg_id: '7999999999',
         vk: 'zqdemovkzq',
+        share: 'https://vm.tiktok.com/ZGzqdemozq1/',
         acct: 'acct_1ZQDEMOACCTZQ000',
         gaia: '109999999999999999999',
     };
@@ -531,6 +555,7 @@
         ip: '104.21.48.112',
         tg_id: '6123456789',
         vk: 'id781234567',
+        share: 'https://vm.tiktok.com/ZGdemoJord1/',
         acct: 'acct_1JEXAMPLEDEMO00',
         gaia: '104829365718294652031',
     };
@@ -565,6 +590,7 @@
         if (type === 'telegram_id') v.tg_id = value;
         if (type === 'vk') v.vk = value.replace(/^https?:\/\/(m\.)?vk\.com\//, '');
         if (type === 'payment_link') v.link = value;
+        if (type === 'share_link') v.share = value;
         v.local ??= v.email.split('@')[0];
         v.mail_domain ??= v.email.split('@')[1];
         const digits = v.phone.replace(/\D/g, '');
@@ -678,6 +704,7 @@
         bssid: 'Wi-Fi BSSID',
         name: 'Name',
         payment_link: 'Payment link',
+        share_link: 'Share link',
         site_id: 'Site owner ID',
         text: 'Free text',
     };
@@ -688,6 +715,7 @@
         if (/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v)) return [['email', v.toLowerCase()]];
         if (/^(https?:\/\/)?(checkout\.stripe\.com|buy\.stripe\.com|donate\.stripe\.com|book\.stripe\.com|pay\.sumup\.com|revolut\.me|pots\.lydia\.me)\//i.test(v))
             return [['payment_link', v.startsWith('http') ? v : `https://${v}`]];
+        if (/^(https?:\/\/)?(vm|vt)\.tiktok\.com\/\w+/i.test(v)) return [['share_link', v.startsWith('http') ? v : `https://${v}`]];
         if (/^(https?:\/\/)?(m\.)?vk\.com\/[\w.]+$/i.test(v)) return [['vk', v.replace(/^(https?:\/\/)?(m\.)?vk\.com\//i, '')]];
         if (/^(\d{1,3}\.){3}\d{1,3}$/.test(v)) return [['ip', v]];
         if (/^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(v)) return [['bssid', v.toLowerCase()]];
@@ -780,6 +808,42 @@
         return events;
     }
 
+    // Email and Phone accounts: every site's answer, a few at a time
+    function accountEvents(result, subject) {
+        const answers = [
+            ...result.accounts,
+            ...Object.entries(result.checks).flatMap(([status, list]) => list.map((c) => ({ ...c, status }))),
+        ];
+        for (let i = answers.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [answers[i], answers[j]] = [answers[j], answers[i]];
+        }
+        const count = (status) => answers.filter((a) => a.status === status).length;
+        return [
+            { event_type: 'started', data: { [subject]: result[subject], checks: answers.map((a) => a.id), breaches: !!result.breaches } },
+            ...answers.map((data) => ({ event_type: 'site_result', data })),
+            ...(result.breaches ? [{ event_type: 'breaches', data: result.breaches }] : []),
+            {
+                event_type: 'completed',
+                data: { registered: count('registered'), not_registered: count('not_registered'), error: count('error'), skipped: 0, duration: 6.2 },
+            },
+        ];
+    }
+    async function accounts(module, subject, value, retry) {
+        const found = await lookup(`${module}:${subject}`, subject, value, { delay: 200, save: !retry.length });
+        const events = accountEvents(found.result, subject);
+        if (retry.length) {
+            const again = events.filter((e) => e.event_type === 'site_result' && retry.includes(e.data.id));
+            return sse([events[0], ...again, events.at(-1)], 300);
+        }
+        // about 6 seconds, however many sites there are: a timer can't fire 1,400 times in that
+        const chunks = [];
+        const size = Math.ceil(events.length / 90);
+        for (let i = 0; i < events.length; i += size)
+            chunks.push(events.slice(i, i + size).map((e) => `data: ${rebase(JSON.stringify(e))}\n\n`).join(''));
+        return stream(chunks, 'text/event-stream', 65);
+    }
+
     function oiEvents(result, sandbox) {
         return [
             { event: 'started', type: result.type, query: result.query, premium: false, premium_modules_only: false, sandbox: !!sandbox },
@@ -818,6 +882,9 @@
         whois_history: 'whois_history:domain',
         dns_recon: 'dns_recon:domain',
         website: 'website:domain',
+        email_accounts: 'email_accounts:email',
+        phone_accounts: 'phone_accounts:phone',
+        share_link: 'share_link:share_link',
         payment_link: 'payment_link:payment_link',
         ip_info: 'ip_info:ip',
         phone_info: 'phone_info:phone',
@@ -950,6 +1017,16 @@
             const found = await lookup('username:username', 'username', q('username'), { delay: 200 });
             return sse(usernameEvents(found.result), () => 40 + Math.random() * 120);
         }
+        if (path === '/api/email-accounts/stream') return accounts('email_accounts', 'email', q('email'), query.getAll('checks'));
+        if (path === '/api/phone-accounts/stream') return accounts('phone_accounts', 'phone', q('phone'), query.getAll('checks'));
+        if (path === '/api/share-link/lookup') {
+            const link = method === 'GET' ? q('link') : (body.links || [])[0];
+            return /tiktok\.com/.test(link || '') ? lookupJson('share_link:share_link', 'share_link', link) : json({ detail: 'The demo reads only TikTok links' }, 422);
+        }
+        if (path === '/api/share-link/find') return json({ links: [] });
+        if (path.startsWith('/api/share-link/for-result/')) return json({ results: [] });
+        if (path === '/api/search') return json({ query: q('q'), cases: [], identifiers: [], results: [], notes: [] });
+        if (path === '/api/oi/icons') return json({ icons: {} });
         if (path === '/api/username/bulk-search') return notInDemo('Bulk search');
         if (path === '/api/gitfive/query') return lookupJson('gitfive:username', 'username', q('username'));
         if (path === '/api/ghunt/email') return lookupJson('ghunt:email', 'email', q('email'), { delay: 1500 });
@@ -1078,7 +1155,9 @@
         const method = (init.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
         const body = method === 'GET' ? {} : await readBody(input, init);
         try {
-            return await route(method, path, url.searchParams, body);
+            const answer = await route(method, path, url.searchParams, body);
+            if (answer.status >= 400) console.debug('demo: not answered', answer.status, method, path + url.search);
+            return answer;
         } catch (e) {
             console.error('demo:', method, path, e);
             return json({ detail: `The demo couldn't answer this (${e.message})` }, 500);
@@ -1222,7 +1301,7 @@
         const el = document.createElement('div');
         el.id = 'demoBar';
         el.className = 'demo-bar';
-        el.innerHTML = `<span><i class="fas fa-flask"></i> Demo: every result here is made up, and nothing is really looked up. Try any lookup, or open the sample investigation.</span>
+        el.innerHTML = `<span><i class="fas fa-flask"></i> Demo: every result here is made up, and nothing is really looked up. Try any lookup, or open <a href="${BASE}/investigations/${C.sample}/graph">the sample case</a>.</span>
             <span class="demo-bar-links"><a href="${C.repo || 'https://github.com/ayxkaddd/Osint-ToolKit'}" target="_blank" rel="noopener">Get the toolkit</a><button type="button" id="demoReset">Reset demo</button></span>`;
         document.body.prepend(el);
         el.querySelector('#demoReset').addEventListener('click', () => {
@@ -1231,4 +1310,22 @@
     }
     if (document.body) bar();
     else document.addEventListener('DOMContentLoaded', bar);
+
+    // The sample's graph opens where the case starts, large enough to read (the app fits all of
+    // it), until the visitor moves it: their view is then kept as in the app
+    const sampleGraph = here === `/investigations/${C.sample}/graph` || (inPath && inPath[2] === 'view');
+    if (sampleGraph && !pageInv) {
+        const known = storage((s) => JSON.parse(s.getItem(STATE_KEY) || 'null'));
+        const started = Date.now();
+        const timer = setInterval(() => {
+            if (known?.inv?.[C.sample]?.graph || Date.now() - started > 60000) return clearInterval(timer);
+            const cy = [...document.querySelectorAll('div')].find((d) => d._cyreg?.cy)?._cyreg.cy;
+            const first = cy?.nodes('[id ^= "e:email:"]').filter((n) => !n.incomers('node').length).first();
+            if (!first?.length || !cy.width() || !first.data('placed')) return;
+            clearInterval(timer);
+            const zoom = 0.6;
+            const { x, y } = first.position();
+            setTimeout(() => cy.viewport({ zoom, pan: { x: (cy.width() > 1000 ? 460 : 140) - x * zoom, y: 200 - y * zoom } }), 300);
+        }, 150);
+    }
 })();

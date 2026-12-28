@@ -91,6 +91,7 @@ async function loadDashboardInvestigations() {
             updateDashboardStatistics();
             filterDashboardInvestigations();
         }
+        loadDashboardTrash();
     } catch (error) {
         console.error('Error loading investigations:', error);
         showDashboardNotification('Failed to load investigations', 'error');
@@ -100,6 +101,129 @@ async function loadDashboardInvestigations() {
 
         if (loadingIndicator) loadingIndicator.classList.add('hidden');
         if (investigationsGrid) investigationsGrid.classList.remove('hidden');
+    }
+}
+
+// Deleted investigations, results and notes, restorable for some days
+async function loadDashboardTrash() {
+    const section = document.getElementById('dashboardTrash');
+    const list = document.getElementById('dashboardTrashList');
+    if (!section || !list) return;
+    let data;
+    try {
+        const response = await fetch('/Osint-ToolKit-demo/api/investigations/trash');
+        if (!response.ok) return;
+        data = await response.json();
+    } catch (error) {
+        return; // the list is a convenience
+    }
+    section.classList.toggle('hidden', !data.items.length);
+    document.getElementById('dashboardTrashDays').textContent = data.days;
+    const about = (item) =>
+        item.kind === 'case'
+            ? resultsCountText(item.results_count)
+            : `${item.kind === 'note' ? 'note' : moduleInfo(item.module || 'result').name} in ${item.investigation || 'Untitled'}`;
+    list.innerHTML = data.items
+        .map(
+            (item) => `
+        <li class="flex items-center justify-between gap-3 py-2 border-t border-gray-800 first:border-t-0">
+            <div class="min-w-0">
+                <span class="text-gray-200">${escapeHtml(item.name || 'Untitled')}</span>
+                <span class="text-xs text-gray-500 ml-2">${escapeHtml(about(item))} · deleted ${escapeHtml(timeAgo(item.deleted_at))}</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-click="restoreDashboardInvestigation" data-args="${clickArgs(item.trash_id)}" class="btn-ghost text-sm">
+                    <i class="fas fa-rotate-left mr-1.5"></i>Restore
+                </button>
+                <button type="button" data-click="purgeFromTrash" data-args="${clickArgs(item.trash_id, item.name || 'Untitled')}" class="btn-ghost text-sm">
+                    <i class="fas fa-trash-can mr-1.5"></i>Delete for good
+                </button>
+            </div>
+        </li>`
+        )
+        .join('');
+}
+
+function resultsCountText(count) {
+    return `${count || 0} result${count === 1 ? '' : 's'}`;
+}
+
+async function restoreDashboardInvestigation(trashId) {
+    try {
+        const response = await fetch(`/Osint-ToolKit-demo/api/investigations/trash/${encodeURIComponent(trashId)}/restore`, {
+            method: 'POST',
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+        const name = data.restored ? data.restored.name || 'Untitled' : data.investigation.name;
+        showDashboardNotification(
+            `Restored "${name}"${data.restored ? ` in "${data.investigation.name}"` : ''}`,
+            'success'
+        );
+        await loadDashboardInvestigations();
+        if (window.loadInvestigationsDropdown) window.loadInvestigationsDropdown();
+    } catch (error) {
+        showDashboardNotification(`Could not restore it: ${error.message}`, 'error');
+    }
+}
+
+async function purgeFromTrash(trashId, name) {
+    const sure = await appConfirm('Its data and files are removed from this computer. This cannot be undone.', {
+        title: `Delete "${name}" for good?`,
+        confirmLabel: 'Delete for good',
+        danger: true,
+    });
+    if (!sure) return;
+    try {
+        const response = await fetch(`/Osint-ToolKit-demo/api/investigations/trash/${encodeURIComponent(trashId)}`, { method: 'DELETE' });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+        showDashboardNotification('Deleted for good', 'success');
+    } catch (error) {
+        showDashboardNotification(`Could not delete it: ${error.message}`, 'error');
+    }
+    loadDashboardTrash();
+}
+
+// Import: a case exported from this toolkit (.zip with its files, or the .json)
+function pickInvestigationImport() {
+    document.getElementById('investigationImportInput')?.click();
+}
+
+document.getElementById('investigationImportInput')?.addEventListener('change', async (event) => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    await importInvestigation(file);
+});
+
+async function importInvestigation(file, force = false) {
+    showDashboardNotification(`Importing ${file.name}…`, 'info');
+    try {
+        const form = new FormData();
+        form.append('file', file);
+        const response = await fetch(`/Osint-ToolKit-demo/api/investigations/import${force ? '?force=true' : ''}`, {
+            method: 'POST',
+            body: form,
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.status === 409 && data.problems) {
+            const shown = data.problems.slice(0, 12).map((p) => `  • ${p}`);
+            if (data.problems.length > shown.length) shown.push(`  and ${data.problems.length - shown.length} more`);
+            const sure = await appConfirm(`${data.detail}:\n${shown.join('\n')}`, {
+                title: 'Import it anyway?',
+                confirmLabel: 'Import anyway',
+                danger: true,
+            });
+            if (sure) await importInvestigation(file, true);
+            return;
+        }
+        if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+        showDashboardNotification(`Imported as "${data.investigation.name}"`, 'success');
+        await loadDashboardInvestigations();
+        if (window.loadInvestigationsDropdown) window.loadInvestigationsDropdown();
+    } catch (error) {
+        showDashboardNotification(`Import failed: ${error.message}`, 'error');
     }
 }
 
@@ -425,11 +549,14 @@ async function deleteDashboardInvestigation() {
     if (!dashboardSelectedInvestigationId) return;
 
     const inv = dashboardInvestigations.find((i) => i.investigation_id === dashboardSelectedInvestigationId);
-    const sure = await appConfirm('All its saved results and notes are removed. This cannot be undone.', {
-        title: `Delete ${inv ? `"${inv.name}"` : 'this investigation'}?`,
-        confirmLabel: 'Delete investigation',
-        danger: true,
-    });
+    const sure = await appConfirm(
+        'It goes to the trash with its results and notes, and can be restored below for 30 days.',
+        {
+            title: `Delete ${inv ? `"${inv.name}"` : 'this investigation'}?`,
+            confirmLabel: 'Delete investigation',
+            danger: true,
+        }
+    );
     if (!sure) return;
 
     try {
@@ -438,7 +565,7 @@ async function deleteDashboardInvestigation() {
         });
 
         if (response.ok) {
-            showDashboardNotification('Investigation deleted successfully', 'success');
+            showDashboardNotification('Moved to the trash', 'success');
             if (currentActiveInvestigationId === dashboardSelectedInvestigationId) {
                 currentActiveInvestigationId = null;
             }
@@ -469,28 +596,9 @@ function openCreateInvestigationModal() {
     }
 }
 
+// The shared notification (main.js), under the name this page's calls use
 function showDashboardNotification(message, type = 'success') {
-    const notification = document.createElement('div');
-    const bgColor = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-red-600' : 'bg-blue-600';
-    const icon = type === 'success' ? 'circle-check' : type === 'error' ? 'circle-exclamation' : 'circle-info';
-
-    notification.className = `fixed bottom-4 right-4 ${bgColor} text-white px-5 py-3 rounded-lg shadow-lg shadow-black/40 transform transition duration-300 translate-y-full opacity-0 z-50 flex items-center gap-3`;
-    notification.innerHTML = `
-        <i class="${faIcon(icon)} w-5 text-[17px] text-center" aria-hidden="true"></i>
-        <span class="font-medium text-sm">${escapeHtml(message)}</span>
-    `;
-    document.body.appendChild(notification);
-
-    setTimeout(() => {
-        notification.classList.remove('translate-y-full', 'opacity-0');
-    }, 100);
-
-    setTimeout(() => {
-        notification.classList.add('translate-y-full', 'opacity-0');
-        setTimeout(() => {
-            notification.remove();
-        }, 300);
-    }, 3000);
+    showTemporaryNotification(message, type);
 }
 
 // Keep the grid in sync with changes made through the header selector / create modal
@@ -510,4 +618,7 @@ registerActions({
     closeEditDashboardInvestigationModal,
     submitEditInvestigation,
     deleteDashboardInvestigation,
+    restoreDashboardInvestigation,
+    purgeFromTrash,
+    pickInvestigationImport,
 });

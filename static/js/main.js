@@ -19,7 +19,9 @@ import {
     replaceKeepingImages,
     safeUrl,
     showTemporaryNotification,
+    SITE_ICON_PLACEHOLDER,
     timeAgo,
+    watchSession,
 } from './lib/dom.js';
 import {
     clearCurrentInvestigation,
@@ -33,16 +35,20 @@ import {
 } from './lib/investigations.js';
 import { closeContextMenu, openContextMenu } from './lib/context_menu.js';
 import './lib/header.js';
+import './lib/search_box.js';
 import {
     ENTITY_LABELS,
     checkExistingResults,
     fetchServiceHistory,
     getModules,
     loadResult,
+    savedResult,
     moduleBadges,
     showResultSelector,
     showSavedResultFallback,
 } from './lib/history.js';
+import { proofButton, savePageProof } from './lib/proof.js';
+import { openWatchDialog } from './lib/watch.js';
 import { jobResultLink, jobStatusHtml, refreshJobs, startJob } from './lib/jobs.js';
 import {
     TEXT_IDENTIFIER_RE,
@@ -64,20 +70,29 @@ import {
     telegramName,
     trackerTag,
 } from './lib/pivots.js';
-import { externalSitesHtml, sharedCache } from './lib/identifiers.js';
+import { externalSitesHtml, sharedCache, watchEarlierLookups } from './lib/identifiers.js';
 import { openImageViewer } from './lib/image_viewer.js';
 import { LOOKUP_EXAMPLES_HINT, phoneSuggestionsHtml, setupLinkHtml } from './lib/lookup_box.js';
 import { faIcon } from './lib/icons.js';
+import { hintFitsEmail, hintFitsPhone, mergePhoneHints } from './lib/hints.js';
+import { countryCode, countryFlag, countryText } from './lib/flags.js';
 
 window.escapeHtml = escapeHtml;
 window.escapeAttr = escapeAttr;
 window.safeUrl = safeUrl;
 window.registerActions = registerActions;
+window.SITE_ICON_PLACEHOLDER = SITE_ICON_PLACEHOLDER;
 window.clickArgs = clickArgs;
 window.pageData = pageData;
 window.keepLoadedImages = keepLoadedImages;
 window.replaceKeepingImages = replaceKeepingImages;
 window.faIcon = faIcon;
+window.mergePhoneHints = mergePhoneHints;
+window.hintFitsPhone = hintFitsPhone;
+window.hintFitsEmail = hintFitsEmail;
+window.countryCode = countryCode;
+window.countryFlag = countryFlag;
+window.countryText = countryText;
 window.fmtDateTime = fmtDateTime;
 window.fmtDate = fmtDate;
 window.timeAgo = timeAgo;
@@ -96,6 +111,7 @@ window.selectInvestigation = selectInvestigation;
 window.clearCurrentInvestigation = clearCurrentInvestigation;
 window.showSavedResultFallback = showSavedResultFallback;
 window.loadResult = loadResult;
+window.savedResult = savedResult;
 window.showResultSelector = showResultSelector;
 window.checkExistingResults = checkExistingResults;
 window.fetchServiceHistory = fetchServiceHistory;
@@ -110,6 +126,9 @@ window.jobResultLink = jobResultLink;
 window.jobStatusHtml = jobStatusHtml;
 window.refreshJobs = refreshJobs;
 window.openPivotMenu = openPivotMenu;
+window.proofButton = proofButton;
+window.savePageProof = savePageProof;
+window.openWatchDialog = openWatchDialog;
 window.getResources = getResources;
 // Answers the page already has (the Identifiers tab lists them with each identifier)
 window.primeSharedIdentifiers = (entries) => {
@@ -136,5 +155,9 @@ window.nsLookupSuggestion = nsLookupSuggestion;
 window.openCreateInvestigationModal = openCreateInvestigationModal;
 window.externalSearchesFor = externalSearchesFor;
 window.externalSitesHtml = externalSitesHtml;
+window.watchEarlierLookups = watchEarlierLookups;
 window.pivotKeyType = pivotKeyType;
 window.TEXT_IDENTIFIER_RE = TEXT_IDENTIFIER_RE;
+
+// one notice when the login runs out (lib/dom.js), set before any page script fetches
+watchSession();

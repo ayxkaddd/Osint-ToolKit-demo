@@ -165,8 +165,7 @@
 /* ------------------------------------------------------------------ */
 /* Layout                                                              */
 /* ------------------------------------------------------------------ */
-/* The app's grid, as the graph draws it (graph/lanes.js drawGrid): a fine line every 32px
-   (GRID), a stronger one every 5 steps, a soft violet glow at the top, fading out
+/* The app's grid: a fine line every 32px, a stronger one every 5 steps, a soft violet glow at the top, fading out
    towards the edges. Fixed, so it is painted once, not on scroll. */
 .page-pattern {
   position: fixed;
@@ -369,7 +368,7 @@ select:focus-visible {
     }
 }
 
-/* Investigation graph: a dark blue-black; its grid is drawn on a canvas under the graph
+/* Investigation graph: a dark blue-black; its dots are drawn on a canvas under the graph
    (graph/lanes.js drawGrid): a CSS gradient grid repainted on every zoom step was the
    slowest part of zooming on a modest laptop */
 .graph-root {
@@ -378,3 +377,41 @@ select:focus-visible {
 /* keys work while the graph has focus: a quiet sign of it, not the browser's outline */
 .graph-root:focus { outline: none; }
 .graph-root:focus-visible { border-color: #6d28d9; }
+
+/* Country flags (lib/flags.js) */
+.country-flag {
+    display: inline-block;
+    width: 1rem;
+    height: 0.75rem;
+    vertical-align: -1px;
+    border-radius: 2px;
+    object-fit: cover;
+}
+
+/* Result cards off screen aren't laid out or painted until scrolled near (long investigations) */
+.inv-result-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 90px;
+}
+@media print {
+    .inv-result-card {
+        content-visibility: visible;
+    }
+}
+
+/* Graph toolbar: the zoom and "Saved" keep their width as their text changes */
+.graph-zoom {
+    min-width: 2.75rem;
+    text-align: center;
+}
+.graph-save-status {
+    min-width: 7rem;
+    justify-content: flex-start !important;
+}
+
+/* The Map tab of a case */
+.map-land path { fill: #232637; stroke: #3d4259; stroke-width: 0.6; vector-effect: non-scaling-stroke; }
+.map-land path:hover { fill: #2b2f43; }
+.map-mark { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; min-width: 1rem; height: 1rem; padding: 0 0.25rem; border-radius: 9999px; background: #9333ea; border: 1px solid #e9d5ff; color: #fff; font-size: 0.65rem; line-height: 0.85rem; text-align: center; }
+.map-mark.is-rough { background: rgba(147, 51, 234, 0.35); border-style: dashed; }
+.map-mark.is-selected { outline: 2px solid #fff; outline-offset: 1px; }

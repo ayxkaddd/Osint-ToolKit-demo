@@ -8,9 +8,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Case report - Jordan Example (sample)</title>
-    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg" type="image/svg+xml">
-    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico" sizes="any">
-    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.svg?v=a7a8413279" type="image/svg+xml">
+    <link rel="icon" href="/Osint-ToolKit-demo/static/favicon.ico?v=1bde165b43" sizes="any">
+    <link rel="apple-touch-icon" href="/Osint-ToolKit-demo/static/apple-touch-icon.png?v=5be4c26c7e">
     <style>
         :root { --ink: #1f2937; --muted: #6b7280; --line: #e5e7eb; --accent: #6d28d9; --soft: #f5f3ff; }
         * { box-sizing: border-box; }
@@ -41,6 +41,15 @@
         .toolbar { position: sticky; top: 0; background: #111827; color: #fff; padding: 10px 16px; display: flex; gap: 12px; align-items: center; justify-content: center; }
         .toolbar a, .toolbar button { color: #fff; background: #374151; border: 0; border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; text-decoration: none; }
         .toolbar .primary { background: var(--accent); }
+        .choose { position: relative; }
+        .choose summary { color: #fff; background: #374151; border-radius: 6px; padding: 6px 12px; list-style: none; }
+        .choose form { position: absolute; top: 40px; left: 0; width: 330px; background: #1f2937; border: 1px solid #4b5563; border-radius: 8px; padding: 12px 14px; text-align: left; }
+        .choose label { display: block; padding: 3px 0; cursor: pointer; }
+        .choose hr { border: 0; border-top: 1px solid #4b5563; margin: 8px 0; }
+        .choose .primary { margin-top: 8px; }
+        .summary { font-size: 15px; margin: 0; }
+        .tree { margin: 0 0 14px; break-inside: avoid; }
+        .tree svg { display: block; width: 100%; height: auto; }
         .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
         .thumbs img { max-width: 220px; max-height: 160px; border: 1px solid var(--line); border-radius: 6px; }
         .hash { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: var(--muted); word-break: break-all; }
@@ -48,6 +57,16 @@
         .graph { margin: 0; break-inside: avoid; }
         .graph img { display: block; max-width: 100%; border-radius: 8px; }
         .graph figcaption { font-size: 12px; margin-top: 4px; }
+        .finding.long { break-inside: auto; }
+        .finding.long .head, .records tr, .finding h4 { break-inside: avoid; }
+        .finding h4 { font-size: 12px; margin: 12px 0 2px; break-after: avoid; }
+        .records { margin-top: 6px; font-size: 12.5px; table-layout: fixed; }
+        .records td { overflow-wrap: anywhere; }
+        .records td:first-child { width: 30%; }
+        .records .url { font-size: 11px; }
+        .records .fact { margin-right: 12px; }
+        .originals { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; }
+        .changed { color: #b91c1c; font-weight: 600; }
         footer { margin-top: 36px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
         @media print {
             body { background: #fff; }
@@ -55,17 +74,56 @@
             .toolbar { display: none; }
             details { display: block; }
             details > summary { display: none; }
+            svg rect { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
             a { color: inherit; text-decoration: none; }
         }
         @media (max-width: 700px) { .page { padding: 20px; } .stats { grid-template-columns: repeat(2, 1fr); } }
     </style>
 </head>
 <body>
+    
     <div class="toolbar">
         <a href="/Osint-ToolKit-demo/api/investigations/7d1c2a4e-5b6f-4c3d-9e8a-1f2b3c4d5e6f/view">&larr; Back to investigation</a>
-        
-        <a href="?include=findings">Only marked findings</a>
-        
+        <details class="choose">
+            <summary>What it has</summary>
+            <form method="get">
+                
+                <label><input type="checkbox" name="show" value="summary" checked> Summary</label>
+                
+                <label><input type="checkbox" name="show" value="key" checked> Key identifiers</label>
+                
+                <label><input type="checkbox" name="show" value="graph" checked> Graph</label>
+                
+                <label><input type="checkbox" name="show" value="picture" > Graph as you arranged it (dark picture)</label>
+                
+                <label><input type="checkbox" name="show" value="searched" checked> Identifiers looked up</label>
+                
+                <label><input type="checkbox" name="show" value="findings" checked> Findings</label>
+                
+                <label><input type="checkbox" name="show" value="details" checked> What each result found</label>
+                
+                <label><input type="checkbox" name="show" value="hashes" checked> SHA-256 of each result&#39;s original</label>
+                
+                <label><input type="checkbox" name="show" value="manual" checked> Added manually</label>
+                
+                <label><input type="checkbox" name="show" value="tracking" checked> Tracking IDs</label>
+                
+                <label><input type="checkbox" name="show" value="identifiers" checked> Other identifiers</label>
+                
+                <label><input type="checkbox" name="show" value="notes" checked> Notes</label>
+                
+                <label><input type="checkbox" name="show" value="timeline" checked> Timeline</label>
+                
+                <label><input type="checkbox" name="show" value="method" checked> How this was collected</label>
+                
+                <label><input type="checkbox" name="show" value="log" checked> Lookup log</label>
+                
+                <hr>
+                <label><input type="radio" name="include" value="findings" checked> Results marked confirmed or important</label>
+                <label><input type="radio" name="include" value="all" > Every result</label>
+                <button class="primary">Show</button>
+            </form>
+        </details>
         <button class="primary" id="printReport">Print / save as PDF</button>
     </div>
 
@@ -75,18 +133,32 @@
         <div class="meta">
             <span>Status: active</span>
             <span>Opened 2026-11-18 09:12</span>
-            <span>Last activity 2026-11-18 12:15</span>
-            <span>Report generated 2026-12-04 17:32</span>
+            <span>Last activity 2026-11-18 10:44</span>
+            <span>Report generated 2026-12-28 03:35</span>
         </div>
         <p class="desc">A made-up person: an online shop, its owner&#39;s accounts, breaches and the payment link behind the checkout.</p>
 
         <div class="stats">
-            <div class="stat"><b>21</b>lookups</div>
-            <div class="stat"><b>19</b>modules used</div>
-            <div class="stat"><b>74</b>identifiers</div>
+            <div class="stat"><b>9</b>lookups</div>
+            <div class="stat"><b>9</b>modules used</div>
+            <div class="stat"><b>55</b>identifiers</div>
             <div class="stat"><b>2</b>notes</div>
         </div>
 
+        
+        <h2>Summary</h2>
+        <p class="summary">9 lookups with 9 modules were made on 2026-11-18, starting from jexample_demo, jexample.example, +12025550147, jordan.example@mail.example and https://checkout.stripe.com/c/pay/cs_live_a1JEXAMPLEDEMO00000000demo#fidkdWxOYHwnPyUndW5aaWxzYFowNE9AXURIVUlAQUBISjU1QWBoak5gfEpraXw1NTUnKSUndnF3bHVgRGZmanBrcSc/JSdkZmZxWjRPQF1ESFVJQEFASEo1NSd4. 57 accounts were found (most of them: 14 social, 6 tech, 6 work). The searched identifiers are in 3 breaches; 3 of them exposed a password. Contacts found besides the ones searched: jordan@jexample.example and orders@jexample.example. Places named in the records: Portland, OR, Portland, Oregon, 1200 Demo Ave, Portland, OR, 97201, US, Portland and 2 more. No identifier has been marked confirmed: what follows is what the sources said, not verified facts. 6 identifiers found have not been looked up yet.</p>
+        <p class="muted">What each source said is listed below as it was found. That two accounts or records are one person's is an assessment, not something a source stated.</p>
+        
+
+        
+
+        
+        <h2>Graph</h2>
+        <p class="muted">What was looked up (filled), the records found from it, and what those records hold. Red boxes are breaches.</p>
+        
+        <figure class="tree"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 864 748" width="864" height="748" role="img" aria-label="What was found from jordan.example@mail.example" font-family="ui-sans-serif, system-ui, Arial, sans-serif" font-size="12"><path d="M641.5 136.0H654.5V17.0H667.5M641.5 136.0H654.5V51.0H667.5M641.5 136.0H654.5V85.0H667.5M641.5 136.0H654.5V119.0H667.5M641.5 136.0H654.5V153.0H667.5M641.5 136.0H654.5V187.0H667.5M641.5 136.0H654.5V221.0H667.5M641.5 136.0H654.5V255.0H667.5M419.0 255.0H432.0V136.0H445.0M641.5 357.0H654.5V289.0H667.5M641.5 357.0H654.5V323.0H667.5M641.5 357.0H654.5V357.0H667.5M641.5 357.0H654.5V391.0H667.5M641.5 357.0H654.5V425.0H667.5M419.0 255.0H432.0V357.0H445.0M419.0 255.0H432.0V459.0H445.0M419.0 255.0H432.0V493.0H445.0M196.5 374.0H209.5V255.0H222.5M196.5 374.0H209.5V527.0H222.5M196.5 374.0H209.5V561.0H222.5M196.5 374.0H209.5V595.0H222.5M196.5 374.0H209.5V629.0H222.5M196.5 374.0H209.5V663.0H222.5M196.5 374.0H209.5V697.0H222.5M196.5 374.0H209.5V731.0H222.5" fill="none" stroke="#d1d5db"/><g><title>jordan.example@mail.example · Email</title><rect x="0.5" y="361.5" width="195.5" height="25" rx="4" fill="#6d28d9" stroke="#6d28d9"/><text x="8.0" y="378.0" fill="#ffffff">jordan.example@mail…<tspan dx="8" font-size="11" fill="#ddd6fe">Email</tspan></text></g><g><title>Gravatar · Jordan Example</title><rect x="223.0" y="242.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="230.5" y="259.0" fill="#1f2937">Gravatar<tspan dx="8" font-size="11" fill="#6b7280">Jordan Example</tspan></text></g><g><title>jexample_demo · Username</title><rect x="445.5" y="123.5" width="195.5" height="25" rx="4" fill="#6d28d9" stroke="#6d28d9"/><text x="453.0" y="140.0" fill="#ffffff">jexample_demo<tspan dx="8" font-size="11" fill="#ddd6fe">Username</tspan></text></g><g><title>Mastodon (mastodon.social) · Jordan Example</title><rect x="668.0" y="4.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="675.5" y="21.0" fill="#1f2937">Mastodon (masto…<tspan dx="8" font-size="11" fill="#6b7280">Jordan E…</tspan></text></g><g><title>GitHub · Jordan Example +4</title><rect x="668.0" y="38.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="675.5" y="55.0" fill="#1f2937">GitHub<tspan dx="8" font-size="11" fill="#6b7280">Jordan Example +4</tspan></text></g><g><title>Telegram · Jordan Example +1</title><rect x="668.0" y="72.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="675.5" y="89.0" fill="#1f2937">Telegram<tspan dx="8" font-size="11" fill="#6b7280">Jordan Example +1</tspan></text></g><g><title>DEV Community · Jordan Example</title><rect x="668.0" y="106.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="675.5" y="123.0" fill="#1f2937">DEV Community<tspan dx="8" font-size="11" fill="#6b7280">Jordan Exam…</tspan></text></g><g><title>Etsy · @jexample_demo</title><rect x="668.0" y="140.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="675.5" y="157.0" fill="#1f2937">Etsy<tspan dx="8" font-size="11" fill="#6b7280">@jexample_demo</tspan></text></g><g><title>Keybase · Jordan Example</title><rect x="668.0" y="174.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="675.5" y="191.0" fill="#1f2937">Keybase<tspan dx="8" font-size="11" fill="#6b7280">Jordan Example</tspan></text></g><g><title>Proton Mail · jexample_demo@proton.example +1</title><rect x="668.0" y="208.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="675.5" y="225.0" fill="#1f2937">Proton Mail<tspan dx="8" font-size="11" fill="#6b7280">jexample_demo…</tspan></text></g><g><title>Accounts · 17</title><rect x="668.0" y="242.5" width="195.5" height="25" rx="4" fill="#f9fafb" stroke="#e5e7eb"/><text x="675.5" y="259.0" fill="#4b5563">Accounts<tspan dx="8" font-size="11" fill="#6b7280">17</tspan></text></g><g><title>jexample.example · Domain</title><rect x="445.5" y="344.5" width="195.5" height="25" rx="4" fill="#6d28d9" stroke="#6d28d9"/><text x="453.0" y="361.0" fill="#ffffff">jexample.example<tspan dx="8" font-size="11" fill="#ddd6fe">Domain</tspan></text></g><g><title>Example Goods LLC · Stripe account · acct_1JEXAMPLEDEMO00</title><rect x="668.0" y="276.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="675.5" y="293.0" fill="#1f2937">Example Goods L…<tspan dx="8" font-size="11" fill="#6b7280">Stripe a…</tspan></text></g><g><title>Jordan Example · registrant</title><rect x="668.0" y="310.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="675.5" y="327.0" fill="#1f2937">Jordan Example<tspan dx="8" font-size="11" fill="#6b7280">registrant</tspan></text></g><g><title>Example Goods · jexample.example +9</title><rect x="668.0" y="344.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="675.5" y="361.0" fill="#1f2937">Example Goods<tspan dx="8" font-size="11" fill="#6b7280">jexample.ex…</tspan></text></g><g><title>https://jexample.example/ · URL</title><rect x="668.0" y="378.5" width="195.5" height="25" rx="4" fill="#f5f3ff" stroke="#c4b5fd"/><text x="675.5" y="395.0" fill="#4c1d95">https://jexample.exam…<tspan dx="8" font-size="11" fill="#6b7280">URL</tspan></text></g><g><title>https://jexample.example/about · URL</title><rect x="668.0" y="412.5" width="195.5" height="25" rx="4" fill="#f5f3ff" stroke="#c4b5fd"/><text x="675.5" y="429.0" fill="#4c1d95">https://jexample.exam…<tspan dx="8" font-size="11" fill="#6b7280">URL</tspan></text></g><g><title>https://jexample.example · URL</title><rect x="445.5" y="446.5" width="195.5" height="25" rx="4" fill="#f5f3ff" stroke="#c4b5fd"/><text x="453.0" y="463.0" fill="#4c1d95">https://jexample.exam…<tspan dx="8" font-size="11" fill="#6b7280">URL</tspan></text></g><g><title>Same city · Portland</title><rect x="445.5" y="480.5" width="195.5" height="25" rx="4" fill="#f5f3ff" stroke="#c4b5fd"/><text x="453.0" y="497.0" fill="#4c1d95">Same city<tspan dx="8" font-size="11" fill="#6b7280">Portland</tspan></text></g><g><title>Spotify · Jordan</title><rect x="223.0" y="514.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="230.5" y="531.0" fill="#1f2937">Spotify<tspan dx="8" font-size="11" fill="#6b7280">Jordan</tspan></text></g><g><title>Duolingo · Jordan</title><rect x="223.0" y="548.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="230.5" y="565.0" fill="#1f2937">Duolingo<tspan dx="8" font-size="11" fill="#6b7280">Jordan</tspan></text></g><g><title>Adobe · jordan.example@mail.example</title><rect x="223.0" y="582.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="230.5" y="599.0" fill="#1f2937">Adobe<tspan dx="8" font-size="11" fill="#6b7280">jordan.example@mail…</tspan></text></g><g><title>Dropbox · jordan.example@mail.example</title><rect x="223.0" y="616.5" width="195.5" height="25" rx="4" fill="#ffffff" stroke="#d1d5db"/><text x="230.5" y="633.0" fill="#1f2937">Dropbox<tspan dx="8" font-size="11" fill="#6b7280">jordan.example@ma…</tspan></text></g><g><title>mail.example · Domain</title><rect x="223.0" y="650.5" width="195.5" height="25" rx="4" fill="#f5f3ff" stroke="#c4b5fd"/><text x="230.5" y="667.0" fill="#4c1d95">mail.example<tspan dx="8" font-size="11" fill="#6b7280">Domain</tspan></text></g><g><title>Breaches · 3</title><rect x="223.0" y="684.5" width="195.5" height="25" rx="4" fill="#f9fafb" stroke="#e5e7eb"/><text x="230.5" y="701.0" fill="#4b5563">Breaches</text></g><g><title>Accounts · 21</title><rect x="223.0" y="718.5" width="195.5" height="25" rx="4" fill="#f9fafb" stroke="#e5e7eb"/><text x="230.5" y="735.0" fill="#4b5563">Accounts<tspan dx="8" font-size="11" fill="#6b7280">21</tspan></text></g></svg></figure>
+        
         
 
         
@@ -97,51 +169,27 @@
             <tr><th>Type</th><th>Value</th><th>Modules</th></tr>
             
             <tr>
-                <td>Domain</td>
-                <td class="v">jexample.example</td>
-                <td>crtsh, dns recon, hunter io, website, whois</td>
+                <td>Username</td>
+                <td class="v">jexample_demo</td>
+                <td>github user, username</td>
             </tr>
             
             <tr>
-                <td>Username</td>
-                <td class="v">jexample_demo</td>
-                <td>funstat, gitfive, github user, username</td>
+                <td>Domain</td>
+                <td class="v">jexample.example</td>
+                <td>website, whois</td>
             </tr>
             
             <tr>
                 <td>Phone</td>
                 <td class="v">+12025550147</td>
-                <td>hlr, phone</td>
+                <td>phone accounts</td>
             </tr>
             
             <tr>
                 <td>Email</td>
                 <td class="v">jordan.example@mail.example</td>
-                <td>cavalier, ghunt, gravatar, oathnet, oi</td>
-            </tr>
-            
-            <tr>
-                <td>IP address</td>
-                <td class="v">104.21.48.112</td>
-                <td>ip</td>
-            </tr>
-            
-            <tr>
-                <td>Telegram ID</td>
-                <td class="v">6123456789</td>
-                <td>funstat</td>
-            </tr>
-            
-            <tr>
-                <td>Telegram @username</td>
-                <td class="v">jexample_demo</td>
-                <td>funstat</td>
-            </tr>
-            
-            <tr>
-                <td>Name</td>
-                <td class="v">Jordan Example</td>
-                <td>web search</td>
+                <td>cavalier, email accounts, oi</td>
             </tr>
             
             <tr>
@@ -154,11 +202,369 @@
         
 
 
+        
         <h2>Results</h2>
         
+        <p class="muted">Under each result is what its source answered, unedited. Pictures from other sites are left out.</p>
         
         
-        <div class="finding">
+        
+        <div class="finding long">
+            <div class="head">
+                <div>
+                    <b>Email accounts</b>
+                    <span class="muted">· check email</span>
+                    <div class="v" style="font-family:ui-monospace,monospace">jordan.example@mail.example</div>
+                </div>
+                <div style="text-align:right">
+                    
+                    <span class="muted" style="font-size:12px">2026-11-18 09:12</span>
+                </div>
+            </div>
+            <div style="margin-top:6px">5 fields</div>
+            
+            
+            
+            
+            
+            
+            
+            <table class="records">
+                
+                <tr>
+                    <td><b>Adobe</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> <span class="fact"><span class="muted">Account type:</span> individual</span> <span class="fact"><span class="muted">Signs in with:</span> google, password</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Calendly</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>CodePen</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-up check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Coursera</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Dropbox</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Duolingo</b><div>Jordan</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> <span class="fact"><span class="muted">Name:</span> Jordan</span> <span class="fact"><span class="muted">Username:</span> jexample_demo</span> <span class="fact"><span class="muted">Joined:</span> 2018-01-12</span> <span class="fact"><span class="muted">Streak:</span> 214</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Etsy</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> <span class="fact"><span class="muted">Display name:</span> Example Goods</span> <span class="fact"><span class="muted">Joined:</span> 2019-09-19</span> <span class="fact"><span class="muted">Seller:</span> yes</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Eventbrite</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Gravatar</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> <span class="fact"><span class="muted">Name:</span> Jordan Example</span> <span class="fact"><span class="muted">Username:</span> jexample_demo</span> <span class="fact"><span class="muted">Location:</span> Portland, Oregon</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>HubSpot</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Link (Stripe)</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> <span class="fact"><span class="muted">Phone:</span> +1********47</span> <span class="fact"><span class="muted">Default payment:</span> VISA</span> <span class="fact"><span class="muted">Signs in with:</span> email code</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Loom</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Microsoft</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> <span class="fact"><span class="muted">Signs in with:</span> password, one-time code</span> <span class="fact"><span class="muted">Has a phone:</span> yes</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Patreon</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Pinterest</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-up check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Quora</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-up check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Replit</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-up check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Spotify</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-up check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Tumblr</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-up check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Typeform</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>WordPress.com</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Zoom</b><div>jordan.example@mail.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>KeebForum</b><div>keebforum.example</div>
+                        <div class="muted">2019</div>
+                        </td>
+                    <td><span class="fact"><span class="muted">Breached:</span> 2019-08</span> <span class="fact"><span class="muted">Exposed:</span> email, username, password, ip</span> <span class="fact"><span class="muted">Found by:</span> XposedOrNot</span> 
+                        
+    
+    
+    
+                        <div class="muted">Exposed: password</div>
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>FitTrack</b><div>fittrack.example</div>
+                        <div class="muted">2021</div>
+                        </td>
+                    <td><span class="fact"><span class="muted">Breached:</span> 2021-02</span> <span class="fact"><span class="muted">Exposed:</span> email, name, dob, password</span> <span class="fact"><span class="muted">Found by:</span> XposedOrNot</span> 
+                        
+    
+    
+    
+                        <div class="muted">Exposed: birth date, password</div>
+                        </td>
+                </tr>
+                
+            </table>
+            
+            
+    
+    
+    
+            
+            
+            
+            
+            
+            <div class="originals">
+                
+                <div>check email, original kept 2026-12-28 01:35:05 UTC</div>
+                <div class="hash">SHA-256 6f12f10fd0da4d6ed0ef5c7a621cec71025b39ce2aee2604a959df5fdf9af7e4<br>originals/20261118_091203_600000.json.gz</div>
+                
+            </div>
+            
+        </div>
+        
+        
+        <div class="finding long">
             <div class="head">
                 <div>
                     <b>Username search</b>
@@ -167,15 +573,405 @@
                 </div>
                 <div style="text-align:right">
                     
-                    <span class="muted" style="font-size:12px">2026-11-18 09:12</span>
+                    <span class="muted" style="font-size:12px">2026-11-18 09:18</span>
                 </div>
             </div>
             <div style="margin-top:6px">27 found / 1446 checked</div>
             
             
+            
+            
+            
+            
+            
+            <table class="records">
+                
+                <tr>
+                    <td><b>GitHub</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Fullname:</span> Jordan Example</span> <span class="fact"><span class="muted">Location:</span> Portland, OR</span> <span class="fact"><span class="muted">Bio:</span> Building small keyboards at jexample.example. Old projects: gitlab.com/jordex_demo</span> <span class="fact"><span class="muted">Website:</span> https://jexample.example</span> <span class="fact"><span class="muted">Company:</span> Example Goods</span> <span class="fact"><span class="muted">Followers:</span> 184</span> <span class="fact"><span class="muted">Following:</span> 61</span> <span class="fact"><span class="muted">Public repos:</span> 37</span> <span class="fact"><span class="muted">Created at:</span> 2014-03-09T18:22:41Z</span> <span class="fact"><span class="muted">Extractor:</span> github</span> 
+                        
+    <div><span class="muted">URL:</span> https://gitlab.com/jordex_demo</div>
+    
+    
+                        
+                        <div class="url"><a href="https://github.com/jexample_demo" rel="noopener noreferrer">https://github.com/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>GitLab</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://gitlab.com/jexample_demo" rel="noopener noreferrer">https://gitlab.com/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Codeberg</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://codeberg.org/jexample_demo" rel="noopener noreferrer">https://codeberg.org/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Docker Hub</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://hub.docker.com/u/jexample_demo" rel="noopener noreferrer">https://hub.docker.com/u/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>PyPI</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://pypi.org/user/jexample_demo/" rel="noopener noreferrer">https://pypi.org/user/jexample_demo/</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Keybase</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Fullname:</span> Jordan Example</span> <span class="fact"><span class="muted">Bio:</span> PGP: 7A1E 0C3D 9B22 4F18</span> <span class="fact"><span class="muted">Links:</span> https://github.com/jexample_demo, https://jexample.example</span> <span class="fact"><span class="muted">Extractor:</span> keybase</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://keybase.io/jexample_demo" rel="noopener noreferrer">https://keybase.io/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Reddit</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Username:</span> jexample_demo</span> <span class="fact"><span class="muted">Karma:</span> 4210</span> <span class="fact"><span class="muted">Created at:</span> 2016-07-02</span> <span class="fact"><span class="muted">Extractor:</span> reddit</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.reddit.com/user/jexample_demo" rel="noopener noreferrer">https://www.reddit.com/user/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Mastodon (mastodon.social)</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Fullname:</span> Jordan Example</span> <span class="fact"><span class="muted">Bio:</span> keyboards, film, slow coffee</span> <span class="fact"><span class="muted">Website:</span> https://jexample.example</span> <span class="fact"><span class="muted">Followers:</span> 312</span> <span class="fact"><span class="muted">Extractor:</span> mastodon</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://mastodon.social/@jexample_demo" rel="noopener noreferrer">https://mastodon.social/@jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Bluesky</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://bsky.app/profile/jexample_demo.bsky.social" rel="noopener noreferrer">https://bsky.app/profile/jexample_demo.bsky.social</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Telegram</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Fullname:</span> Jordan Example</span> <span class="fact"><span class="muted">Bio:</span> Shop: jexample.example</span> <span class="fact"><span class="muted">Extractor:</span> telegram</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://t.me/jexample_demo" rel="noopener noreferrer">https://t.me/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Linktree</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Fullname:</span> Jordan Example</span> <span class="fact"><span class="muted">Links:</span> https://jexample.example, https://github.com/jexample_demo, https://www.etsy.com/people/jexample_demo</span> <span class="fact"><span class="muted">Extractor:</span> linktree</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://linktr.ee/jexample_demo" rel="noopener noreferrer">https://linktr.ee/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Medium</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://medium.com/@jexample_demo" rel="noopener noreferrer">https://medium.com/@jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>DEV Community</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Fullname:</span> Jordan Example</span> <span class="fact"><span class="muted">Location:</span> Portland, OR</span> <span class="fact"><span class="muted">Joined:</span> Mar 2019</span> <span class="fact"><span class="muted">Extractor:</span> devto</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://dev.to/jexample_demo" rel="noopener noreferrer">https://dev.to/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Hacker News</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Karma:</span> 1287</span> <span class="fact"><span class="muted">Created:</span> 2015-11-30</span> <span class="fact"><span class="muted">About:</span> https://jexample.example</span> <span class="fact"><span class="muted">Extractor:</span> hackernews</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://news.ycombinator.com/user?id=jexample_demo" rel="noopener noreferrer">https://news.ycombinator.com/user?id=jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Product Hunt</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.producthunt.com/@jexample_demo" rel="noopener noreferrer">https://www.producthunt.com/@jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Etsy</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.etsy.com/people/jexample_demo" rel="noopener noreferrer">https://www.etsy.com/people/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Patreon</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.patreon.com/jexample_demo" rel="noopener noreferrer">https://www.patreon.com/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Steam</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Nickname:</span> jexample_demo</span> <span class="fact"><span class="muted">Location:</span> United States</span> <span class="fact"><span class="muted">Level:</span> 23</span> <span class="fact"><span class="muted">Extractor:</span> steam</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://steamcommunity.com/id/jexample_demo" rel="noopener noreferrer">https://steamcommunity.com/id/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Chess.com</b><div>Jordan</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Name:</span> Jordan</span> <span class="fact"><span class="muted">Location:</span> Portland</span> <span class="fact"><span class="muted">Joined:</span> 2018-01-14</span> <span class="fact"><span class="muted">Rating blitz:</span> 1412</span> <span class="fact"><span class="muted">Extractor:</span> chess</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.chess.com/member/jexample_demo" rel="noopener noreferrer">https://www.chess.com/member/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Twitch</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.twitch.tv/jexample_demo" rel="noopener noreferrer">https://www.twitch.tv/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>SoundCloud</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://soundcloud.com/jexample_demo" rel="noopener noreferrer">https://soundcloud.com/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Letterboxd</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://letterboxd.com/jexample_demo/" rel="noopener noreferrer">https://letterboxd.com/jexample_demo/</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Duolingo</b><div>Jordan</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Fullname:</span> Jordan</span> <span class="fact"><span class="muted">Streak:</span> 412</span> <span class="fact"><span class="muted">Learning:</span> Ukrainian, Japanese</span> <span class="fact"><span class="muted">Extractor:</span> duolingo</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.duolingo.com/profile/jexample_demo" rel="noopener noreferrer">https://www.duolingo.com/profile/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Strava</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.strava.com/athletes/jexample_demo" rel="noopener noreferrer">https://www.strava.com/athletes/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>GitLab</b><div>Jordan Example</div>
+                        
+                        <div class="muted">followed from jordex_demo</div></td>
+                    <td><span class="fact"><span class="muted">Fullname:</span> Jordan Example</span> <span class="fact"><span class="muted">Bio:</span> archive of older projects</span> <span class="fact"><span class="muted">Location:</span> Seattle, WA</span> <span class="fact"><span class="muted">Extractor:</span> gitlab</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://gitlab.com/jordex_demo" rel="noopener noreferrer">https://gitlab.com/jordex_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Reddit</b><div>@jordex_demo</div>
+                        
+                        <div class="muted">followed from jordex_demo</div></td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.reddit.com/user/jordex_demo" rel="noopener noreferrer">https://www.reddit.com/user/jordex_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Discogs</b><div>@jordex_demo</div>
+                        
+                        <div class="muted">followed from jordex_demo</div></td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.discogs.com/user/jordex_demo" rel="noopener noreferrer">https://www.discogs.com/user/jordex_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Proton Mail</b><div>jexample_demo@proton.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Mailbox:</span> exists</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+            </table>
+            
+            
+    
+    
+    
+            
+            
+            
+            
+            
+            <div class="originals">
+                
+                <div>lookup username, original kept 2026-12-28 01:35:05 UTC</div>
+                <div class="hash">SHA-256 ba54abab1e1e2754df6a20d09fd4f8c5440ae304d22bb74cead95c5a605fcd80<br>originals/20261118_091807_200000.json.gz</div>
+                
+            </div>
+            
         </div>
         
-        <div class="finding">
+        
+        <div class="finding long">
             <div class="head">
                 <div>
                     <b>GitHub user</b>
@@ -184,32 +980,54 @@
                 </div>
                 <div style="text-align:right">
                     
-                    <span class="muted" style="font-size:12px">2026-11-18 09:26</span>
+                    <span class="muted" style="font-size:12px">2026-11-18 09:32</span>
                 </div>
             </div>
             <div style="margin-top:6px">1 items</div>
             
             
-        </div>
-        
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>GitHub (GitFive)</b>
-                    <span class="muted">· lookup gitfive</span>
-                    <div class="v" style="font-family:ui-monospace,monospace">jexample_demo</div>
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 09:29</span>
-                </div>
+            
+            
+            
+            
+            
+            <table class="records">
+                
+                <tr>
+                    <td><b>Jordan Example</b><div>@jexample_demo</div>
+                        <div class="muted">2014-03-09</div>
+                        </td>
+                    <td><span class="fact"><span class="muted">Created:</span> 2014-03-09</span> <span class="fact"><span class="muted">Public repos:</span> 37</span> <span class="fact"><span class="muted">Followers:</span> 184</span> <span class="fact"><span class="muted">Blog:</span> https://jexample.example</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://github.com/jexample_demo" rel="noopener noreferrer">https://github.com/jexample_demo</a></div></td>
+                </tr>
+                
+            </table>
+            
+            
+    
+    
+    
+            
+            
+            
+            
+            
+            <div class="originals">
+                
+                <div>run, original kept 2026-12-28 01:35:05 UTC</div>
+                <div class="hash">SHA-256 77dbdc1285f8bc6607fa72311be1132ac9917deb24723695683cb2855a14e5da<br>originals/20261118_093210_800000.json.gz</div>
+                
             </div>
-            <div style="margin-top:6px">1 domains</div>
-            
             
         </div>
         
-        <div class="finding">
+        
+        <div class="finding long">
             <div class="head">
                 <div>
                     <b>OSINT Industries</b>
@@ -218,66 +1036,197 @@
                 </div>
                 <div style="text-align:right">
                     
-                    <span class="muted" style="font-size:12px">2026-11-18 09:51</span>
+                    <span class="muted" style="font-size:12px">2026-11-18 09:35</span>
                 </div>
             </div>
             <div style="margin-top:6px">7 fields</div>
             
             
-        </div>
-        
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>Google account (GHunt)</b>
-                    <span class="muted">· lookup ghunt email</span>
-                    <div class="v" style="font-family:ui-monospace,monospace">jordan.example@mail.example</div>
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 09:57</span>
-                </div>
+            
+            
+            
+            
+            
+            <table class="records">
+                
+                <tr>
+                    <td><b>KeebForum</b><div>keebforum.example</div>
+                        <div class="muted">2019-08-14</div>
+                        </td>
+                    <td><span class="fact"><span class="muted">Breached:</span> 2019-08-14</span> <span class="fact"><span class="muted">Data classes:</span> Email addresses, Usernames, Passwords, IP addresses</span> <span class="fact"><span class="muted">Breach date:</span> 2019-08-14</span> <span class="fact"><span class="muted">Description:</span> A made-up forum for keyboard builders, used in this demo.</span> 
+                        
+    
+    
+    
+                        <div class="muted">Exposed: password, address</div>
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>FitTrack</b><div>fittrack.example</div>
+                        <div class="muted">2021-02-03</div>
+                        </td>
+                    <td><span class="fact"><span class="muted">Breached:</span> 2021-02-03</span> <span class="fact"><span class="muted">Data classes:</span> Email addresses, Names, Dates of birth, Passwords</span> <span class="fact"><span class="muted">Breach date:</span> 2021-02-03</span> 
+                        
+    
+    
+    
+                        <div class="muted">Exposed: password, address, birth date</div>
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Github</b><div>Jordan Example</div>
+                        <div class="muted">2014-03-09</div>
+                        </td>
+                    <td><span class="fact"><span class="muted">Name:</span> Jordan Example</span> <span class="fact"><span class="muted">Username:</span> jexample_demo</span> <span class="fact"><span class="muted">Created:</span> 2014-03-09</span> <span class="fact"><span class="muted">Location:</span> Portland, OR</span> <span class="fact"><span class="muted">Followers:</span> 184</span> <span class="fact"><span class="muted">Public repos:</span> 37</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://github.com/jexample_demo" rel="noopener noreferrer">https://github.com/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Google</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Name:</span> Jordan Example</span> <span class="fact"><span class="muted">Gaia ID:</span> 104829365718294652031</span> <span class="fact"><span class="muted">Last profile edit:</span> 2025-10-02</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Spotify</b><div>Jordan</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Name:</span> Jordan</span> <span class="fact"><span class="muted">Username:</span> jexample_demo</span> <span class="fact"><span class="muted">Country:</span> US</span> 
+                        
+    <div><span class="muted">Domain:</span> spotify.com</div>
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Duolingo</b><div>Jordan</div>
+                        <div class="muted">2020-04-11</div>
+                        </td>
+                    <td><span class="fact"><span class="muted">Name:</span> Jordan</span> <span class="fact"><span class="muted">Username:</span> jexample_demo</span> <span class="fact"><span class="muted">Created:</span> 2020-04-11</span> <span class="fact"><span class="muted">Learning language:</span> Ukrainian</span> <span class="fact"><span class="muted">Streak:</span> 412</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.duolingo.com/profile/jexample_demo" rel="noopener noreferrer">https://www.duolingo.com/profile/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Strava</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Name:</span> Jordan Example</span> <span class="fact"><span class="muted">Location:</span> Portland, Oregon</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.strava.com/athletes/jexample_demo" rel="noopener noreferrer">https://www.strava.com/athletes/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Gravatar</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Name:</span> Jordan Example</span> <span class="fact"><span class="muted">Username:</span> jexample_demo</span> <span class="fact"><span class="muted">Website:</span> https://jexample.example</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://gravatar.com/jexample_demo" rel="noopener noreferrer">https://gravatar.com/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Etsy</b><div>@jexample_demo</div>
+                        <div class="muted">2017-05-21</div>
+                        </td>
+                    <td><span class="fact"><span class="muted">Username:</span> jexample_demo</span> <span class="fact"><span class="muted">Created:</span> 2017-05-21</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.etsy.com/people/jexample_demo" rel="noopener noreferrer">https://www.etsy.com/people/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Dropbox</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Name:</span> Jordan Example</span> <span class="fact"><span class="muted">Email verified:</span> yes</span> 
+                        
+    <div><span class="muted">Domain:</span> dropbox.com</div>
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Adobe</b>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Account type:</span> Individual</span> 
+                        
+    <div><span class="muted">Domain:</span> adobe.com</div>
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Notion</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Name:</span> Jordan Example</span> 
+                        
+    <div><span class="muted">Domain:</span> notion.so</div>
+    
+    
+                        
+                        </td>
+                </tr>
+                
+            </table>
+            
+            
+    
+    
+    
+            
+            
+            
+            
+            
+            <div class="originals">
+                
+                <div>lookup oi, original kept 2026-12-28 01:35:05 UTC</div>
+                <div class="hash">SHA-256 7d871c764370873ae29504018b2926db6b004e24b2dfc23572159b1da9b61acc<br>originals/20261118_093514_400000.json.gz</div>
+                
             </div>
-            <div style="margin-top:6px">1 fields</div>
-            
             
         </div>
         
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>Gravatar profile</b>
-                    <span class="muted">· run</span>
-                    
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 10:01</span>
-                </div>
-            </div>
-            <div style="margin-top:6px">1 items</div>
-            
-            
-        </div>
         
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>OathNet</b>
-                    <span class="muted">· run</span>
-                    
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 10:03</span>
-                </div>
-            </div>
-            <div style="margin-top:6px">2 items</div>
-            
-            
-        </div>
-        
-        <div class="finding">
+        <div class="finding long">
             <div class="head">
                 <div>
                     <b>Infostealer exposure (Hudson Rock)</b>
@@ -286,15 +1235,54 @@
                 </div>
                 <div style="text-align:right">
                     
-                    <span class="muted" style="font-size:12px">2026-11-18 10:06</span>
+                    <span class="muted" style="font-size:12px">2026-11-18 09:41</span>
                 </div>
             </div>
             <div style="margin-top:6px">6 fields</div>
             
             
+            
+            
+            
+            
+            
+            <table class="records">
+                
+                <tr>
+                    <td><b>RedLine</b><div>JORDAN-PC</div>
+                        <div class="muted">2023-06-11</div>
+                        </td>
+                    <td><span class="fact"><span class="muted">Compromised:</span> 2023-06-11T00:00:00.000Z</span> <span class="fact"><span class="muted">Computer:</span> JORDAN-PC</span> <span class="fact"><span class="muted">System:</span> Windows 10 Pro x64</span> <span class="fact"><span class="muted">IP:</span> 73.xx.xx.xx</span> <span class="fact"><span class="muted">Malware path:</span> C:\Users\Jordan\AppData\Local\Temp\setup_x64.exe</span> <span class="fact"><span class="muted">Antivirus:</span> Windows Defender</span> <span class="fact"><span class="muted">Logins:</span> jordan.example@mail.example, jexample_demo</span> <span class="fact"><span class="muted">Passwords:</span> Ke********, ju******</span> 
+                        
+    
+    
+    
+                        <div class="muted">Exposed: password</div>
+                        </td>
+                </tr>
+                
+            </table>
+            
+            
+    
+    
+    
+            
+            
+            
+            
+            
+            <div class="originals">
+                
+                <div>search infostealers, original kept 2026-12-28 01:35:05 UTC</div>
+                <div class="hash">SHA-256 a08e7fe23a904e42945c177782b8293374d083e690fcac3e052b5ce45e98f188<br>originals/20261118_094118_000000.json.gz</div>
+                
+            </div>
+            
         </div>
         
-        <div class="finding">
+        
+        <div class="finding long">
             <div class="head">
                 <div>
                     <b>Website contacts</b>
@@ -303,15 +1291,106 @@
                 </div>
                 <div style="text-align:right">
                     
-                    <span class="muted" style="font-size:12px">2026-11-18 10:37</span>
+                    <span class="muted" style="font-size:12px">2026-11-18 10:12</span>
                 </div>
             </div>
             <div style="margin-top:6px">9 fields</div>
             
             
+            
+            
+            
+            
+            
+            <table class="records">
+                
+                <tr>
+                    <td><b>Example Goods</b><div>jexample.example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Title:</span> Example Goods - small keyboards, made by hand</span> <span class="fact"><span class="muted">Company:</span> Example Goods LLC</span> <span class="fact"><span class="muted">Emails:</span> jordan@jexample.example, orders@jexample.example</span> <span class="fact"><span class="muted">Phones:</span> +12025550147</span> <span class="fact"><span class="muted">Owner IDs:</span> G-DEMO1234EX, acct_1JEXAMPLEDEMO00</span> <span class="fact"><span class="muted">Built with:</span> Shopify, Stripe</span> <span class="fact"><span class="muted">About:</span> Hand-built 40% keyboards and parts, shipped from Portland.</span> <span class="fact"><span class="muted">Pages read:</span> https://jexample.example/, https://jexample.example/contact, https://jexample.example/about, https://jexample.example/legal</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://jexample.example/" rel="noopener noreferrer">https://jexample.example/</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>GitHub</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Fullname:</span> Jordan Example</span> <span class="fact"><span class="muted">Bio:</span> Building small keyboards at jexample.example</span> <span class="fact"><span class="muted">Extractor:</span> github</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://github.com/jexample_demo" rel="noopener noreferrer">https://github.com/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Telegram</b><div>Jordan Example</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Fullname:</span> Jordan Example</span> <span class="fact"><span class="muted">Bio:</span> Shop: jexample.example</span> <span class="fact"><span class="muted">Extractor:</span> telegram</span> 
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://t.me/jexample_demo" rel="noopener noreferrer">https://t.me/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Etsy</b><div>@jexample_demo</div>
+                        
+                        </td>
+                    <td>
+                        
+    
+    
+    
+                        
+                        <div class="url"><a href="https://www.etsy.com/people/jexample_demo" rel="noopener noreferrer">https://www.etsy.com/people/jexample_demo</a></div></td>
+                </tr>
+                
+                <tr>
+                    <td><b>Example Goods LLC</b><div>Stripe account · acct_1JEXAMPLEDEMO00</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Business name:</span> Example Goods LLC</span> <span class="fact"><span class="muted">Country:</span> US</span> <span class="fact"><span class="muted">Currency:</span> usd</span> <span class="fact"><span class="muted">Kind of business:</span> Electronics stores</span> <span class="fact"><span class="muted">Stripe account:</span> acct_1JEXAMPLEDEMO00</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+            </table>
+            
+            
+    
+    
+    
+            
+            
+            
+            
+            
+            <div class="originals">
+                
+                <div>lookup website, original kept 2026-12-28 01:35:05 UTC</div>
+                <div class="hash">SHA-256 2bf9b0e973b77e425e15d651a3e9414df9efa7c82e3781474ad637eb9b00e13f<br>originals/20261118_101221_600000.json.gz</div>
+                
+            </div>
+            
         </div>
         
-        <div class="finding">
+        
+        <div class="finding long">
             <div class="head">
                 <div>
                     <b>WHOIS</b>
@@ -320,66 +1399,54 @@
                 </div>
                 <div style="text-align:right">
                     
-                    <span class="muted" style="font-size:12px">2026-11-18 10:42</span>
+                    <span class="muted" style="font-size:12px">2026-11-18 10:17</span>
                 </div>
             </div>
             <div style="margin-top:6px">4 fields</div>
             
             
-        </div>
-        
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>DNS reconnaissance</b>
-                    <span class="muted">· lookup dns recon</span>
-                    <div class="v" style="font-family:ui-monospace,monospace">jexample.example</div>
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 10:46</span>
-                </div>
+            
+            
+            
+            
+            
+            <table class="records">
+                
+                <tr>
+                    <td><b>Jordan Example</b><div>registrant</div>
+                        <div class="muted">2017-04-02</div>
+                        </td>
+                    <td><span class="fact"><span class="muted">Name:</span> Jordan Example</span> <span class="fact"><span class="muted">Organisation:</span> Example Goods</span> <span class="fact"><span class="muted">Email:</span> jordan@jexample.example</span> <span class="fact"><span class="muted">Phone:</span> +12025550147</span> <span class="fact"><span class="muted">Address:</span> 1200 Demo Ave, Portland, OR, 97201, US</span> <span class="fact"><span class="muted">Country:</span> US</span> <span class="fact"><span class="muted">First seen:</span> 2017-04-02</span> <span class="fact"><span class="muted">Last seen:</span> 2017-04-02</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+            </table>
+            
+            
+    
+    
+    
+            
+            
+            
+            
+            
+            <div class="originals">
+                
+                <div>lookup whois history, original kept 2026-12-28 01:35:05 UTC</div>
+                <div class="hash">SHA-256 2b581d73ea5e9dbe6cc37a837f6980edab12b363708eae9e26ed142218a692e4<br>originals/20261118_101725_200000.json.gz</div>
+                
             </div>
-            <div style="margin-top:6px">6 subdomains</div>
-            
             
         </div>
         
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>Certificate transparency (crt.sh)</b>
-                    <span class="muted">· run</span>
-                    
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 10:52</span>
-                </div>
-            </div>
-            <div style="margin-top:6px">6 items</div>
-            
-            
-        </div>
         
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>hunter.io</b>
-                    <span class="muted">· run</span>
-                    
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 10:54</span>
-                </div>
-            </div>
-            <div style="margin-top:6px">2 items</div>
-            
-            
-        </div>
-        
-        <div class="finding">
+        <div class="finding long">
             <div class="head">
                 <div>
                     <b>Payment link</b>
@@ -388,173 +1455,186 @@
                 </div>
                 <div style="text-align:right">
                     
-                    <span class="muted" style="font-size:12px">2026-11-18 11:03</span>
+                    <span class="muted" style="font-size:12px">2026-11-18 10:21</span>
                 </div>
             </div>
             <div style="margin-top:6px">17 fields</div>
             
             
+            
+            
+            
+            
+            
+            <table class="records">
+                
+                <tr>
+                    <td><b>Example Goods LLC</b><div>Stripe · payment link</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Name:</span> Example Goods LLC</span> <span class="fact"><span class="muted">Email:</span> orders@jexample.example</span> <span class="fact"><span class="muted">Phone:</span> +12025550147</span> <span class="fact"><span class="muted">Website:</span> https://jexample.example</span> <span class="fact"><span class="muted">Country:</span> US</span> <span class="fact"><span class="muted">Statement descriptor:</span> EXAMPLEGOODS</span> <span class="fact"><span class="muted">Product:</span> Kestrel 40% keyboard kit</span> <span class="fact"><span class="muted">Stripe account:</span> acct_1JEXAMPLEDEMO00</span> 
+                        
+    <div><span class="muted">URL:</span> https://jexample.example/contact, https://jexample.example/legal#privacy, https://jexample.example/legal</div>
+    
+    
+                        
+                        <div class="url"><a href="https://checkout.stripe.com/c/pay/cs_live_a1JEXAMPLEDEMO00000000demo#fidkdWxOYHwnPyUndW5aaWxzYFowNE9AXURIVUlAQUBISjU1QWBoak5gfEpraXw1NTUnKSUndnF3bHVgRGZmanBrcSc/JSdkZmZxWjRPQF1ESFVJQEFASEo1NSd4" rel="noopener noreferrer">https://checkout.stripe.com/c/pay/cs_live_a1JEXAMPLEDEMO00000000demo#fidkdWxOYHwnPyUndW5aaWxzYFowNE9AXURIVUlAQUBISjU1QWBoak5gfEpraXw1NTUnKSUndnF3bHVgRGZmanBrcSc/JSdkZmZxWjRPQF1ESFVJQEFASEo1NSd4</a></div></td>
+                </tr>
+                
+            </table>
+            
+            
+    
+    
+    
+            
+            
+            
+            
+            
+            <div class="originals">
+                
+                <div>lookup payment link, original kept 2026-12-28 01:35:05 UTC</div>
+                <div class="hash">SHA-256 184f2a60e60d33520ce97e81e22ddb0cf290278d875b84e8110248863cdd3eac<br>originals/20261118_102128_800000.json.gz</div>
+                
+            </div>
+            
         </div>
         
-        <div class="finding">
+        
+        <div class="finding long">
             <div class="head">
                 <div>
-                    <b>Phone number info</b>
-                    <span class="muted">· phone info</span>
+                    <b>Phone accounts</b>
+                    <span class="muted">· check phone</span>
                     <div class="v" style="font-family:ui-monospace,monospace">+12025550147</div>
                 </div>
                 <div style="text-align:right">
                     
-                    <span class="muted" style="font-size:12px">2026-11-18 11:15</span>
+                    <span class="muted" style="font-size:12px">2026-11-18 10:33</span>
                 </div>
             </div>
-            <div style="margin-top:6px">15 fields</div>
+            <div style="margin-top:6px">4 fields</div>
             
+            
+            
+            
+            
+            
+            
+            <table class="records">
+                
+                <tr>
+                    <td><b>AliExpress</b><div>+12025550147</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Microsoft</b><div>+12025550147</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> <span class="fact"><span class="muted">Signs in with:</span> one-time code</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Snapchat</b><div>+12025550147</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Telegram</b><div>Jordan</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> <span class="fact"><span class="muted">Name:</span> Jordan</span> <span class="fact"><span class="muted">Username:</span> jexample_demo</span> <span class="fact"><span class="muted">Last seen:</span> recently</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+                <tr>
+                    <td><b>Zoho</b><div>+12025550147</div>
+                        
+                        </td>
+                    <td><span class="fact"><span class="muted">Registered:</span> yes (sign-in check)</span> 
+                        
+    
+    
+    
+                        
+                        </td>
+                </tr>
+                
+            </table>
+            
+            
+    
+    
+    
+            
+            
+            
+            
+            
+            <div class="originals">
+                
+                <div>check phone, original kept 2026-12-28 01:35:05 UTC</div>
+                <div class="hash">SHA-256 1c3887b296e946027283eb997b46411d05dfe75d5989947a7d3f2ca5b5c359a3<br>originals/20261118_103332_400000.json.gz</div>
+                
+            </div>
             
         </div>
         
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>HLR lookup</b>
-                    <span class="muted">· hlr lookup</span>
-                    <div class="v" style="font-family:ui-monospace,monospace">+12025550147</div>
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 11:16</span>
-                </div>
-            </div>
-            <div style="margin-top:6px">1 results</div>
-            
-            
-        </div>
-        
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>Telegram user (Funstat)</b>
-                    <span class="muted">· lookup user</span>
-                    
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 11:35</span>
-                </div>
-            </div>
-            <div style="margin-top:6px">1 item</div>
-            
-            
-        </div>
-        
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>Telegram user (Funstat)</b>
-                    <span class="muted">· stats min</span>
-                    <div class="v" style="font-family:ui-monospace,monospace">6123456789</div>
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 11:36</span>
-                </div>
-            </div>
-            <div style="margin-top:6px">13 fields</div>
-            
-            
-        </div>
-        
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>Telegram user (Funstat)</b>
-                    <span class="muted">· tme profile</span>
-                    <div class="v" style="font-family:ui-monospace,monospace">jexample_demo</div>
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 11:37</span>
-                </div>
-            </div>
-            <div style="margin-top:6px">7 fields</div>
-            
-            
-        </div>
-        
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>IP address info</b>
-                    <span class="muted">· ip lookup</span>
-                    
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 12:02</span>
-                </div>
-            </div>
-            <div style="margin-top:6px">7 fields</div>
-            
-            
-        </div>
-        
-        <div class="finding">
-            <div class="head">
-                <div>
-                    <b>Web dorking (SerpAPI)</b>
-                    <span class="muted">· search osint</span>
-                    
-                </div>
-                <div style="text-align:right">
-                    
-                    <span class="muted" style="font-size:12px">2026-11-18 12:05</span>
-                </div>
-            </div>
-            <div style="margin-top:6px">3 results</div>
-            
-            
-        </div>
         
 
         
 
-        
-        <h2>Tracking IDs</h2>
-        <p class="muted">Analytics and ads accounts found on the websites (DNS recon, NS fingerprint). One account on several sites points to one owner.</p>
-        <table>
-            <tr><th>Kind</th><th>ID</th><th>Websites</th></tr>
-            
-            <tr>
-                <td>None</td>
-                <td class="v">G-DEMO1234EX <a href="https://builtwith.com/relationships/tag/G-DEMO1234EX" rel="noopener noreferrer" style="font-family:inherit;font-size:12px">other sites</a></td>
-                <td class="v">jexample.example, shop.jexample.example, www.jexample.example</td>
-            </tr>
-            
-        </table>
         
 
         
         <h2>Other identifiers</h2>
         
         <details>
-            <summary>URL (43)</summary>
-            <h3>URL (43)</h3>
+            <summary>URL (34)</summary>
+            <h3>URL (34)</h3>
             <table>
                 <tr><th>Value</th><th>Found in</th><th>Modules</th></tr>
                 
-                <tr><td class="v">https://jexample.example</td><td>6</td><td>gitfive, github_user, gravatar, oi, payment_link, username</td></tr>
-                
                 <tr><td class="v">https://github.com/jexample_demo</td><td>4</td><td>github_user, oi, username, website</td></tr>
                 
-                <tr><td class="v">https://t.me/jexample_demo</td><td>3</td><td>funstat, username, website</td></tr>
+                <tr><td class="v">https://jexample.example</td><td>4</td><td>github_user, oi, payment_link, username</td></tr>
                 
                 <tr><td class="v">https://www.etsy.com/people/jexample_demo</td><td>3</td><td>oi, username, website</td></tr>
-                
-                <tr><td class="v">https://jexample.example/about</td><td>2</td><td>web_search, website</td></tr>
                 
                 <tr><td class="v">https://jexample.example/contact</td><td>2</td><td>payment_link, website</td></tr>
                 
                 <tr><td class="v">https://jexample.example/legal</td><td>2</td><td>payment_link, website</td></tr>
+                
+                <tr><td class="v">https://t.me/jexample_demo</td><td>2</td><td>username, website</td></tr>
                 
                 <tr><td class="v">https://www.duolingo.com/profile/jexample_demo</td><td>2</td><td>oi, username</td></tr>
                 
@@ -564,18 +1644,6 @@
                 
                 <tr><td class="v">https://codeberg.org/jexample_demo</td><td>1</td><td>username</td></tr>
                 
-                <tr><td class="v">https://crt.sh/?q=dev.jexample.example</td><td>1</td><td>crtsh</td></tr>
-                
-                <tr><td class="v">https://crt.sh/?q=jexample.example</td><td>1</td><td>crtsh</td></tr>
-                
-                <tr><td class="v">https://crt.sh/?q=old.jexample.example</td><td>1</td><td>crtsh</td></tr>
-                
-                <tr><td class="v">https://crt.sh/?q=shop.jexample.example</td><td>1</td><td>crtsh</td></tr>
-                
-                <tr><td class="v">https://crt.sh/?q=status.jexample.example</td><td>1</td><td>crtsh</td></tr>
-                
-                <tr><td class="v">https://crt.sh/?q=www.jexample.example</td><td>1</td><td>crtsh</td></tr>
-                
                 <tr><td class="v">https://dev.to/jexample_demo</td><td>1</td><td>username</td></tr>
                 
                 <tr><td class="v">https://gitlab.com/jexample_demo</td><td>1</td><td>username</td></tr>
@@ -584,21 +1652,17 @@
                 
                 <tr><td class="v">https://hub.docker.com/u/jexample_demo</td><td>1</td><td>username</td></tr>
                 
-                <tr><td class="v">https://hunter.io/search/jexample.example</td><td>1</td><td>hunter_io</td></tr>
-                
                 <tr><td class="v">https://jexample.example/</td><td>1</td><td>website</td></tr>
                 
-                <tr><td class="v">https://jexample.example/legal#privacy</td><td>1</td><td>payment_link</td></tr>
+                <tr><td class="v">https://jexample.example/about</td><td>1</td><td>website</td></tr>
                 
-                <tr><td class="v">https://keebmeetup.example/talks/2024</td><td>1</td><td>web_search</td></tr>
+                <tr><td class="v">https://jexample.example/legal#privacy</td><td>1</td><td>payment_link</td></tr>
                 
                 <tr><td class="v">https://keybase.io/jexample_demo</td><td>1</td><td>username</td></tr>
                 
                 <tr><td class="v">https://letterboxd.com/jexample_demo/</td><td>1</td><td>username</td></tr>
                 
                 <tr><td class="v">https://linktr.ee/jexample_demo</td><td>1</td><td>username</td></tr>
-                
-                <tr><td class="v">https://makersjournal.example/2023/one-person-shop</td><td>1</td><td>web_search</td></tr>
                 
                 <tr><td class="v">https://mastodon.social/@jexample_demo</td><td>1</td><td>username</td></tr>
                 
@@ -633,18 +1697,16 @@
         </details>
         
         <details>
-            <summary>Domain (15)</summary>
-            <h3>Domain (15)</h3>
+            <summary>Domain (11)</summary>
+            <h3>Domain (11)</h3>
             <table>
                 <tr><th>Value</th><th>Found in</th><th>Modules</th></tr>
                 
-                <tr><td class="v">mail.example</td><td>6</td><td>cavalier, ghunt, gitfive, gravatar, oathnet, oi</td></tr>
+                <tr><td class="v">jexample.example</td><td>3</td><td>oi, payment_link, username, website, whois</td></tr>
                 
-                <tr><td class="v">jexample.example</td><td>4</td><td>crtsh, dns_recon, gitfive, hunter_io, oi, payment_link, username, website, whois</td></tr>
+                <tr><td class="v">mail.example</td><td>3</td><td>cavalier, email_accounts, oi</td></tr>
                 
                 <tr><td class="v">adobe.com</td><td>1</td><td>oi</td></tr>
-                
-                <tr><td class="v">dev.jexample.example</td><td>1</td><td>crtsh</td></tr>
                 
                 <tr><td class="v">dropbox.com</td><td>1</td><td>oi</td></tr>
                 
@@ -658,13 +1720,7 @@
                 
                 <tr><td class="v">notion.so</td><td>1</td><td>oi</td></tr>
                 
-                <tr><td class="v">old.jexample.example</td><td>1</td><td>crtsh</td></tr>
-                
-                <tr><td class="v">shop.jexample.example</td><td>1</td><td>crtsh</td></tr>
-                
                 <tr><td class="v">spotify.com</td><td>1</td><td>oi</td></tr>
-                
-                <tr><td class="v">status.jexample.example</td><td>1</td><td>crtsh</td></tr>
                 
                 <tr><td class="v">strava.com</td><td>1</td><td>oi</td></tr>
                 
@@ -678,43 +1734,27 @@
             <table>
                 <tr><th>Value</th><th>Found in</th><th>Modules</th></tr>
                 
-                <tr><td class="v">jordan@jexample.example</td><td>5</td><td>dns_recon, gitfive, hunter_io, website, whois</td></tr>
+                <tr><td class="v">jordan@jexample.example</td><td>2</td><td>website, whois</td></tr>
                 
-                <tr><td class="v">orders@jexample.example</td><td>3</td><td>hunter_io, payment_link, website</td></tr>
+                <tr><td class="v">orders@jexample.example</td><td>2</td><td>payment_link, website</td></tr>
                 
                 <tr><td class="v">jexample_demo@proton.example</td><td>1</td><td>username</td></tr>
                 
-                <tr><td class="v">jordan.example@mail.example</td><td>1</td><td>cavalier, ghunt, gitfive, gravatar, oathnet, oi</td></tr>
+                <tr><td class="v">jordan.example@mail.example</td><td>0</td><td>cavalier, email_accounts, oi</td></tr>
                 
             </table>
             
         </details>
         
         <details>
-            <summary>Username (3)</summary>
-            <h3>Username (3)</h3>
+            <summary>Username (2)</summary>
+            <h3>Username (2)</h3>
             <table>
                 <tr><th>Value</th><th>Found in</th><th>Modules</th></tr>
                 
-                <tr><td class="v">jexample_demo</td><td>4</td><td>funstat, gitfive, github_user, gravatar, oathnet, oi, username, website</td></tr>
+                <tr><td class="v">jexample_demo</td><td>4</td><td>email_accounts, github_user, oi, phone_accounts, username, website</td></tr>
                 
                 <tr><td class="v">jordex_demo</td><td>1</td><td>username</td></tr>
-                
-                <tr><td class="v">keeb-builders-demo</td><td>1</td><td>gitfive</td></tr>
-                
-            </table>
-            
-        </details>
-        
-        <details>
-            <summary>Name (2)</summary>
-            <h3>Name (2)</h3>
-            <table>
-                <tr><th>Value</th><th>Found in</th><th>Modules</th></tr>
-                
-                <tr><td class="v">Ground Kontrol Arcade</td><td>1</td><td>ghunt</td></tr>
-                
-                <tr><td class="v">Jordan Example</td><td>0</td><td>web_search</td></tr>
                 
             </table>
             
@@ -726,31 +1766,7 @@
             <table>
                 <tr><th>Value</th><th>Found in</th><th>Modules</th></tr>
                 
-                <tr><td class="v">+12025550147</td><td>3</td><td>hlr, payment_link, phone, website, whois</td></tr>
-                
-            </table>
-            
-        </details>
-        
-        <details>
-            <summary>Google Gaia ID (1)</summary>
-            <h3>Google Gaia ID (1)</h3>
-            <table>
-                <tr><th>Value</th><th>Found in</th><th>Modules</th></tr>
-                
-                <tr><td class="v">104829365718294652031</td><td>1</td><td>ghunt</td></tr>
-                
-            </table>
-            
-        </details>
-        
-        <details>
-            <summary>IP address (1)</summary>
-            <h3>IP address (1)</h3>
-            <table>
-                <tr><th>Value</th><th>Found in</th><th>Modules</th></tr>
-                
-                <tr><td class="v">104.21.48.112</td><td>1</td><td>dns_recon, ip</td></tr>
+                <tr><td class="v">+12025550147</td><td>3</td><td>payment_link, phone_accounts, website, whois</td></tr>
                 
             </table>
             
@@ -781,24 +1797,12 @@
         </details>
         
         <details>
-            <summary>Telegram ID (1)</summary>
-            <h3>Telegram ID (1)</h3>
-            <table>
-                <tr><th>Value</th><th>Found in</th><th>Modules</th></tr>
-                
-                <tr><td class="v">6123456789</td><td>1</td><td>funstat</td></tr>
-                
-            </table>
-            
-        </details>
-        
-        <details>
             <summary>Telegram @username (1)</summary>
             <h3>Telegram @username (1)</h3>
             <table>
                 <tr><th>Value</th><th>Found in</th><th>Modules</th></tr>
                 
-                <tr><td class="v">jexample_demo</td><td>1</td><td>funstat, website</td></tr>
+                <tr><td class="v">jexample_demo</td><td>1</td><td>website</td></tr>
                 
             </table>
             
@@ -810,7 +1814,7 @@
         <h2>Notes</h2>
         
         <div class="finding">
-            <div class="head"><b>Breaches and passwords</b><span class="muted" style="font-size:12px">2026-11-18 12:15</span></div>
+            <div class="head"><b>Breaches and passwords</b><span class="muted" style="font-size:12px">2026-11-18 10:44</span></div>
             <div class="desc">Two breaches list jordan.example@mail.example (OSINT Industries):
 
 | Breach | Date | What leaked |
@@ -824,8 +1828,8 @@ An infostealer log from 2023 has the same email (Hudson Rock).</div>
         </div>
         
         <div class="finding">
-            <div class="head"><b>Who is behind jexample.example</b><span class="muted" style="font-size:12px">2026-11-18 12:08</span></div>
-            <div class="desc">Started from the username **jexample_demo**, seen on a keyboard forum.
+            <div class="head"><b>Who is behind jexample.example</b><span class="muted" style="font-size:12px">2026-11-18 10:37</span></div>
+            <div class="desc">Started from the address jordan.example@mail.example: Gravatar and Duolingo give the username jexample_demo.
 
 - The GitHub profile names Jordan Example and links the shop jexample.example, and its bio points to an older username, followed: jordex_demo.
 - The shop&#39;s contact page gives jordan@jexample.example and +12025550147; the same number is on WhatsApp.
@@ -853,12 +1857,6 @@ Next: check the personal address jordan.example@mail.example in more breach sour
                 <td style="white-space:nowrap">2014-03-09 18:22 UTC</td>
                 <td><b>coding</b> · Created at <span class="muted">in Profile data</span></td>
                 <td>Username search <span class="muted">· jexample_demo</span></td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2014-03-09 18:22 UTC</td>
-                <td><b>Jordan Example</b> · Created at</td>
-                <td>GitHub (GitFive) <span class="muted">· jexample_demo</span></td>
             </tr>
             
             <tr>
@@ -911,6 +1909,12 @@ Next: check the personal address jordan.example@mail.example in more breach sour
             
             <tr>
                 <td style="white-space:nowrap">2 Apr 2017</td>
+                <td><b>REDACTED FOR PRIVACY</b> · First seen <span class="muted">in Contacts</span></td>
+                <td>WHOIS <span class="muted">· jexample.example</span></td>
+            </tr>
+            
+            <tr>
+                <td style="white-space:nowrap">2 Apr 2017</td>
                 <td><b>Jordan Example</b> · Last seen <span class="muted">in Contacts</span></td>
                 <td>WHOIS <span class="muted">· jexample.example</span></td>
             </tr>
@@ -941,20 +1945,14 @@ Next: check the personal address jordan.example@mail.example in more breach sour
             
             <tr>
                 <td style="white-space:nowrap">2 Apr 2017</td>
-                <td><b>Example Registrar, Inc.</b> · Created <span class="muted">in Timeline</span></td>
-                <td>WHOIS <span class="muted">· jexample.example</span></td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2 Apr 2017</td>
                 <td><b>Another Registrar LLC</b> · Created <span class="muted">in Timeline</span></td>
                 <td>WHOIS <span class="muted">· jexample.example</span></td>
             </tr>
             
             <tr>
                 <td style="white-space:nowrap">2 Apr 2017</td>
-                <td><b>Another Registrar LLC</b> · Creation date <span class="muted">in Whois info</span></td>
-                <td>DNS reconnaissance <span class="muted">· jexample.example</span></td>
+                <td><b>Example Registrar, Inc.</b> · Created <span class="muted">in Timeline</span></td>
+                <td>WHOIS <span class="muted">· jexample.example</span></td>
             </tr>
             
             <tr>
@@ -964,21 +1962,15 @@ Next: check the personal address jordan.example@mail.example in more breach sour
             </tr>
             
             <tr>
+                <td style="white-space:nowrap">12 Jan 2018</td>
+                <td><b>duolingo.com</b> · Joined <span class="muted">in Details</span></td>
+                <td>Email accounts <span class="muted">· jordan.example@mail.example</span></td>
+            </tr>
+            
+            <tr>
                 <td style="white-space:nowrap">14 Jan 2018</td>
                 <td><b>Jordan</b> · Joined <span class="muted">in Profile data</span></td>
                 <td>Username search <span class="muted">· jexample_demo</span></td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2 Apr 2018</td>
-                <td><b>Example Registrar, Inc.</b> · Expires <span class="muted">in Timeline</span></td>
-                <td>WHOIS <span class="muted">· jexample.example</span></td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2019-02-17 12:04 UTC</td>
-                <td><b>Jordan</b> · First msg date</td>
-                <td>Telegram user (Funstat) <span class="muted">· 6123456789</span></td>
             </tr>
             
             <tr>
@@ -991,6 +1983,12 @@ Next: check the personal address jordan.example@mail.example in more breach sour
                 <td style="white-space:nowrap">14 Aug 2019</td>
                 <td><b>KeebForum</b> · Created <span class="muted">in Modules</span></td>
                 <td>OSINT Industries <span class="muted">· jordan.example@mail.example</span></td>
+            </tr>
+            
+            <tr>
+                <td style="white-space:nowrap">19 Sep 2019</td>
+                <td><b>etsy.com</b> · Joined <span class="muted">in Details</span></td>
+                <td>Email accounts <span class="muted">· jordan.example@mail.example</span></td>
             </tr>
             
             <tr>
@@ -1036,21 +2034,9 @@ Next: check the personal address jordan.example@mail.example in more breach sour
             </tr>
             
             <tr>
-                <td style="white-space:nowrap">2 Apr 2021</td>
-                <td><b>Example Registrar, Inc.</b> · Expires <span class="muted">in Timeline</span></td>
-                <td>WHOIS <span class="muted">· jexample.example</span></td>
-            </tr>
-            
-            <tr>
                 <td style="white-space:nowrap">11 Jun 2023</td>
                 <td>Date compromised <span class="muted">in Stealers</span></td>
                 <td>Infostealer exposure (Hudson Rock) <span class="muted">· jordan.example@mail.example</span></td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">1 Dec 2024</td>
-                <td>Date <span class="muted">in Reviews</span></td>
-                <td>Google account (GHunt) <span class="muted">· jordan.example@mail.example</span></td>
             </tr>
             
             <tr>
@@ -1068,6 +2054,12 @@ Next: check the personal address jordan.example@mail.example in more breach sour
             <tr>
                 <td style="white-space:nowrap">31 Mar 2025</td>
                 <td><b>jexample.example</b> · Updated date <span class="muted">in Audit</span></td>
+                <td>WHOIS <span class="muted">· jexample.example</span></td>
+            </tr>
+            
+            <tr>
+                <td style="white-space:nowrap">31 Mar 2025</td>
+                <td><b>REDACTED FOR PRIVACY</b> · Last seen <span class="muted">in Contacts</span></td>
                 <td>WHOIS <span class="muted">· jexample.example</span></td>
             </tr>
             
@@ -1102,24 +2094,6 @@ Next: check the personal address jordan.example@mail.example in more breach sour
             </tr>
             
             <tr>
-                <td style="white-space:nowrap">14 Jun 2025</td>
-                <td>Date <span class="muted">in Reviews</span></td>
-                <td>Google account (GHunt) <span class="muted">· jordan.example@mail.example</span></td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-02 21:41 UTC</td>
-                <td><b>Jordan</b> · Last msg date</td>
-                <td>Telegram user (Funstat) <span class="muted">· 6123456789</span></td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-19 11:02 UTC</td>
-                <td><b>jexample.example</b> · Timestamp</td>
-                <td>DNS reconnaissance <span class="muted">· jexample.example</span></td>
-            </tr>
-            
-            <tr>
                 <td style="white-space:nowrap">2 Apr 2027</td>
                 <td><b>jexample.example</b> · Expires date iso8601 <span class="muted">in Records</span></td>
                 <td>WHOIS <span class="muted">· jexample.example</span></td>
@@ -1133,171 +2107,175 @@ Next: check the personal address jordan.example@mail.example in more breach sour
             
             <tr>
                 <td style="white-space:nowrap">2 Apr 2027</td>
-                <td><b>Another Registrar LLC</b> · Expiration date <span class="muted">in Whois info</span></td>
-                <td>DNS reconnaissance <span class="muted">· jexample.example</span></td>
+                <td><b>Example Registrar, Inc.</b> · Expires <span class="muted">in Timeline</span></td>
+                <td>WHOIS <span class="muted">· jexample.example</span></td>
             </tr>
             
         </table>
         
 
+        
+        <h2>How this was collected</h2>
+        <p>Every lookup was made with the OSINT Toolkit 1.0.0, which asks public sources and the services named here and saves what they answer. Times are EET (UTC+0200) unless they say UTC.</p>
+        <table>
+            <tr><th>Module</th><th>Results</th><th>First</th><th>Last</th></tr>
+            
+            <tr>
+                <td>Email accounts</td>
+                <td>1</td>
+                <td style="white-space:nowrap">2026-11-18 09:12</td>
+                <td style="white-space:nowrap">2026-11-18 09:12</td>
+            </tr>
+            
+            <tr>
+                <td>Username search</td>
+                <td>1</td>
+                <td style="white-space:nowrap">2026-11-18 09:18</td>
+                <td style="white-space:nowrap">2026-11-18 09:18</td>
+            </tr>
+            
+            <tr>
+                <td>GitHub user</td>
+                <td>1</td>
+                <td style="white-space:nowrap">2026-11-18 09:32</td>
+                <td style="white-space:nowrap">2026-11-18 09:32</td>
+            </tr>
+            
+            <tr>
+                <td>OSINT Industries</td>
+                <td>1</td>
+                <td style="white-space:nowrap">2026-11-18 09:35</td>
+                <td style="white-space:nowrap">2026-11-18 09:35</td>
+            </tr>
+            
+            <tr>
+                <td>Infostealer exposure (Hudson Rock)</td>
+                <td>1</td>
+                <td style="white-space:nowrap">2026-11-18 09:41</td>
+                <td style="white-space:nowrap">2026-11-18 09:41</td>
+            </tr>
+            
+            <tr>
+                <td>Website contacts</td>
+                <td>1</td>
+                <td style="white-space:nowrap">2026-11-18 10:12</td>
+                <td style="white-space:nowrap">2026-11-18 10:12</td>
+            </tr>
+            
+            <tr>
+                <td>WHOIS</td>
+                <td>1</td>
+                <td style="white-space:nowrap">2026-11-18 10:17</td>
+                <td style="white-space:nowrap">2026-11-18 10:17</td>
+            </tr>
+            
+            <tr>
+                <td>Payment link</td>
+                <td>1</td>
+                <td style="white-space:nowrap">2026-11-18 10:21</td>
+                <td style="white-space:nowrap">2026-11-18 10:21</td>
+            </tr>
+            
+            <tr>
+                <td>Phone accounts</td>
+                <td>1</td>
+                <td style="white-space:nowrap">2026-11-18 10:33</td>
+                <td style="white-space:nowrap">2026-11-18 10:33</td>
+            </tr>
+            
+        </table>
+        <h3>Originals</h3>
+        <p>Each answer is kept as it was saved, with its SHA-256 hash and a log of what happened to it since.
+            They were not checked yet.
+            </p>
+        <h3>What is missing</h3>
+        
+        <ul>
+            
+            <li>9 sites could not say whether there is an account. That is not the same as no account.</li>
+            
+            
+        </ul>
+        
+        
+
+        
         <h2>Lookup log</h2>
         <table>
             <tr><th>Time</th><th>Module</th><th>Query</th><th>Outcome</th></tr>
             
             <tr>
                 <td style="white-space:nowrap">2026-11-18 09:12</td>
+                <td>Email accounts</td>
+                <td class="v">jordan.example@mail.example</td>
+                <td>5 fields</td>
+            </tr>
+            
+            <tr>
+                <td style="white-space:nowrap">2026-11-18 09:18</td>
                 <td>Username search</td>
                 <td class="v">jexample_demo</td>
                 <td>27 found / 1446 checked</td>
             </tr>
             
             <tr>
-                <td style="white-space:nowrap">2026-11-18 09:26</td>
+                <td style="white-space:nowrap">2026-11-18 09:32</td>
                 <td>GitHub user</td>
                 <td class="v"></td>
                 <td>1 items</td>
             </tr>
             
             <tr>
-                <td style="white-space:nowrap">2026-11-18 09:29</td>
-                <td>GitHub (GitFive)</td>
-                <td class="v">jexample_demo</td>
-                <td>1 domains</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 09:51</td>
+                <td style="white-space:nowrap">2026-11-18 09:35</td>
                 <td>OSINT Industries</td>
                 <td class="v">jordan.example@mail.example</td>
                 <td>7 fields</td>
             </tr>
             
             <tr>
-                <td style="white-space:nowrap">2026-11-18 09:57</td>
-                <td>Google account (GHunt)</td>
-                <td class="v">jordan.example@mail.example</td>
-                <td>1 fields</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 10:01</td>
-                <td>Gravatar profile</td>
-                <td class="v"></td>
-                <td>1 items</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 10:03</td>
-                <td>OathNet</td>
-                <td class="v"></td>
-                <td>2 items</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 10:06</td>
+                <td style="white-space:nowrap">2026-11-18 09:41</td>
                 <td>Infostealer exposure (Hudson Rock)</td>
                 <td class="v">jordan.example@mail.example</td>
                 <td>6 fields</td>
             </tr>
             
             <tr>
-                <td style="white-space:nowrap">2026-11-18 10:37</td>
+                <td style="white-space:nowrap">2026-11-18 10:12</td>
                 <td>Website contacts</td>
                 <td class="v">jexample.example</td>
                 <td>9 fields</td>
             </tr>
             
             <tr>
-                <td style="white-space:nowrap">2026-11-18 10:42</td>
+                <td style="white-space:nowrap">2026-11-18 10:17</td>
                 <td>WHOIS</td>
                 <td class="v">jexample.example</td>
                 <td>4 fields</td>
             </tr>
             
             <tr>
-                <td style="white-space:nowrap">2026-11-18 10:46</td>
-                <td>DNS reconnaissance</td>
-                <td class="v">jexample.example</td>
-                <td>6 subdomains</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 10:52</td>
-                <td>Certificate transparency (crt.sh)</td>
-                <td class="v"></td>
-                <td>6 items</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 10:54</td>
-                <td>hunter.io</td>
-                <td class="v"></td>
-                <td>2 items</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 11:03</td>
+                <td style="white-space:nowrap">2026-11-18 10:21</td>
                 <td>Payment link</td>
                 <td class="v">https://checkout.stripe.com/c/pay/cs_live_a1JEXAMPLEDEMO00000000demo#fidkdWxOYHwnPyUndW5aaWxzYFowNE9AXURIVUlAQUBISjU1QWBoak5gfEpraXw1NTUnKSUndnF3bHVgRGZmanBrcSc/JSdkZmZxWjRPQF1ESFVJQEFASEo1NSd4</td>
                 <td>17 fields</td>
             </tr>
             
             <tr>
-                <td style="white-space:nowrap">2026-11-18 11:15</td>
-                <td>Phone number info</td>
+                <td style="white-space:nowrap">2026-11-18 10:33</td>
+                <td>Phone accounts</td>
                 <td class="v">+12025550147</td>
-                <td>15 fields</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 11:16</td>
-                <td>HLR lookup</td>
-                <td class="v">+12025550147</td>
-                <td>1 results</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 11:35</td>
-                <td>Telegram user (Funstat)</td>
-                <td class="v"></td>
-                <td>1 item</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 11:36</td>
-                <td>Telegram user (Funstat)</td>
-                <td class="v">6123456789</td>
-                <td>13 fields</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 11:37</td>
-                <td>Telegram user (Funstat)</td>
-                <td class="v">jexample_demo</td>
-                <td>7 fields</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 12:02</td>
-                <td>IP address info</td>
-                <td class="v"></td>
-                <td>7 fields</td>
-            </tr>
-            
-            <tr>
-                <td style="white-space:nowrap">2026-11-18 12:05</td>
-                <td>Web dorking (SerpAPI)</td>
-                <td class="v"></td>
-                <td>3 results</td>
+                <td>4 fields</td>
             </tr>
             
         </table>
+        
 
         <footer>
-            Every result lists the exact query, module and time it was run. Raw data for each result is kept in the
-            investigation; Export downloads all of it as a .zip, with the files that were added.
+            Every result lists the exact query, module and time it was run. Long values are cut short here; the full
+            answer is in each result's original, named with its SHA-256 hash. Export downloads all of it as a .zip, with the originals, the files that were added and
+            a list of their SHA-256 hashes (manifest.sha256).
         </footer>
     </div>
-<script src="/Osint-ToolKit-demo/static/js/report.js"></script>
+<script src="/Osint-ToolKit-demo/static/js/report.js?v=549206c371"></script>
 </body>
 </html>

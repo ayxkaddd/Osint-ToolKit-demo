@@ -89,6 +89,12 @@
     });
 
     window.addEventListener('pagehide', () => pad.saveOnUnload());
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') pad.saveWhenHidden();
+    });
+    window.addEventListener('beforeunload', (event) => {
+        if (pad.unsavedTooLargeForUnload) event.preventDefault();
+    });
     document.addEventListener('keydown', (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key === 's' && !sidebarIsOpen()) {
             e.preventDefault();
@@ -97,6 +103,13 @@
     });
     // Notes added or deleted from the sidebar
     document.addEventListener('notes:changed', loadNotes);
+
+    // Another note of this investigation picked in the Ctrl+K search
+    window.addEventListener('hashchange', () => {
+        const linked = /^#note-([0-9a-f-]{36})$/.exec(location.hash);
+        if (linked)
+            pad.open(linked[1]).catch(() => showTemporaryNotification('That note could not be opened', 'error'));
+    });
 
     (async () => {
         loadInvestigationInfo();

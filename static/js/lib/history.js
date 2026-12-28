@@ -107,7 +107,7 @@ export function showSavedResultFallback(record) {
 
 // A lookup still streaming in the background (opened from the jobs tray) comes back
 // with running: true and what it has found so far; the page follows it until it's saved.
-const LIVE_REFRESH_MS = 2000;
+const LIVE_REFRESH_MS = 1000;
 
 const live = { timer: null, resultId: null, signature: null, sawRunning: false };
 
@@ -168,6 +168,21 @@ async function prefillSavedQuery(record) {
     const input = module && document.querySelector(module.prefill.input);
     if (input && !input.value.trim()) input.value = target;
 }
+
+// Which saved result a page shows, so its "Retry" adds to it instead of making another one
+// (utils/investigation_decorator.py). The server names it first in the stream; a saved result
+// opened on the page brings its record.
+export const savedResult = {
+    listen(source, keep) {
+        source.addEventListener('saved_result', (message) => keep(JSON.parse(message.data).data));
+    },
+    fromRecord: (record) =>
+        record?.result_id ? { result_id: record.result_id, investigation_id: record.investigation_id } : null,
+    retryQuery: (saved) =>
+        saved?.result_id
+            ? `&retry_of=${encodeURIComponent(saved.result_id)}&investigation_id=${encodeURIComponent(saved.investigation_id)}`
+            : '',
+};
 
 export async function loadResult(resultId, investigationId = currentInvestigationId, following = false) {
     if (!investigationId || typeof window.loadResultIntoView !== 'function') return;
@@ -346,6 +361,7 @@ export const ENTITY_LABELS = {
     crypto_eth: 'Ethereum address',
     name: 'Name',
     payment_link: 'Payment link',
+    share_link: 'Share link',
     site_id: 'Site owner ID',
     text: 'Free text',
 };

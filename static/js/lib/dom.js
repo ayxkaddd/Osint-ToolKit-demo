@@ -45,6 +45,13 @@ export function safeUrl(url) {
 // ---------------------------------------------------------------------------
 const ACTIONS = Object.create(null);
 
+// What a site icon shows when no source has one: a globe in the theme's gray-500
+export const SITE_ICON_PLACEHOLDER = `data:image/svg+xml,${encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='#6e7189' stroke-width='1.6' " +
+        "stroke-linecap='round'><circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9" +
+        "c-2.4-2.6-3.6-5.6-3.6-9s1.2-6.4 3.6-9z'/></svg>"
+)}`;
+
 export function registerActions(actions) {
     Object.assign(ACTIONS, actions);
 }
@@ -62,6 +69,75 @@ function runAction(name, element, args) {
     return action.apply(element, args);
 }
 
+// Site icons the toolkit is still downloading (it answers 404 meanwhile): site -> its <img>s.
+// One request asks about all of them, so icons never hold the browser's few connections.
+const ICONS_ASK_MS = 700;
+const ICONS_ASK_MAX = 40; // then the icon counts as missing
+const waitingIcons = new Map();
+let iconsTimer = null;
+
+function waitForIcon(site, img) {
+    const waiting = waitingIcons.get(site) || { images: new Set(), asked: 0 };
+    waiting.images.add(img);
+    waitingIcons.set(site, waiting);
+    iconsTimer ??= setTimeout(askForIcons, ICONS_ASK_MS);
+}
+
+async function askForIcons() {
+    // images taken off the page meanwhile need no answer
+    waitingIcons.forEach(({ images }, site) => {
+        images.forEach((img) => img.isConnected || images.delete(img));
+        if (!images.size) waitingIcons.delete(site);
+    });
+    const sites = [...waitingIcons.keys()].slice(0, 100);
+    let states = {};
+    if (sites.length) {
+        try {
+            const response = await fetch(`/Osint-ToolKit-demo/api/oi/icons?domains=${encodeURIComponent(sites.join(','))}`);
+            if (response.ok) states = await response.json();
+        } catch {
+            // asked again below
+        }
+    }
+    sites.forEach((site) => {
+        const waiting = waitingIcons.get(site);
+        waiting.asked += 1;
+        const state = states[site] || 'pending';
+        if (state === 'pending' && waiting.asked < ICONS_ASK_MAX) {
+            // to the end, so with more than 100 waiting each gets its turn
+            waitingIcons.delete(site);
+            waitingIcons.set(site, waiting);
+            return;
+        }
+        waitingIcons.delete(site);
+        waiting.images.forEach((img) => {
+            if (state === 'ready') img.src = `/Osint-ToolKit-demo/api/oi/icon/${encodeURIComponent(site)}?ready=1`;
+            else nextSiteIcon(img);
+        });
+    });
+    iconsTimer = waitingIcons.size ? setTimeout(askForIcons, ICONS_ASK_MS) : null;
+}
+
+// The next address to try for a site icon that has none in the toolkit's cache
+function nextSiteIcon(img) {
+    if (img.dataset.next) {
+        img.src = img.dataset.next;
+        img.removeAttribute('data-next');
+        delete img.dataset.waited;
+        return;
+    }
+    if (img.dataset.site) {
+        img.referrerPolicy = 'no-referrer';
+        img.src = img.dataset.google
+            ? SITE_ICON_PLACEHOLDER
+            : `https://www.google.com/s2/favicons?domain=${encodeURIComponent(img.dataset.site)}&sz=64`;
+        img.dataset.google = '1';
+        return;
+    }
+    img.style.display = 'none';
+    if (img.nextElementSibling) img.nextElementSibling.style.display = 'flex';
+}
+
 registerActions({
     // clickable area that does nothing itself, so the card around it isn't opened
     none() {},
@@ -77,15 +153,24 @@ registerActions({
     removeImage(img) {
         img.remove();
     },
-    // site icons: the next address to try (data-next), then the letters placed after the image
+    // site icons: a site's icon from the toolkit's cache (/api/oi/icon/<domain>), waited for while
+    // it downloads; then the next address to try (data-next), Google's favicon service, a globe;
+    // anything else shows what is placed after the image
     siteIconFailed(img) {
-        if (img.dataset.next) {
-            img.src = img.dataset.next;
-            img.removeAttribute('data-next');
-            return;
+        // what the page asked for, so a redraw keeps this image (keepLoadedImages) whatever it shows now
+        img.dataset.origin = img.dataset.origin || img.getAttribute('src') || '';
+        const cached = /\/api\/oi\/icon\/([^/?#]+)/.exec(img.getAttribute('src') || '');
+        if (cached) {
+            if (!img.dataset.next) img.dataset.site = img.dataset.site || decodeURIComponent(cached[1]);
+            if (!img.dataset.waited) {
+                // perhaps not downloaded yet: the globe until the toolkit says
+                img.dataset.waited = '1';
+                img.src = SITE_ICON_PLACEHOLDER;
+                waitForIcon(decodeURIComponent(cached[1]), img);
+                return;
+            }
         }
-        img.style.display = 'none';
-        if (img.nextElementSibling) img.nextElementSibling.style.display = 'flex';
+        nextSiteIcon(img);
     },
 });
 
@@ -144,7 +229,7 @@ export function keepLoadedImages(old, fresh) {
     // src -> the old <img>s showing it (a card can show the same site icon twice)
     const shown = new Map();
     old.querySelectorAll('img[src]').forEach((img) => {
-        const src = img.getAttribute('src');
+        const src = img.dataset.origin || img.getAttribute('src');
         const failed = img.complete && img.naturalWidth === 0;
         if (!failed) shown.set(src, [...(shown.get(src) || []), img]);
     });
@@ -316,4 +401,40 @@ export function appConfirm(message, options = {}) {
             else if (event.target === overlay) finish(false);
         });
     });
+}
+
+// ---------------------------------------------------------------------------
+// The login ran out (24 hours without using the app): one bar says so, with a link to
+// log in again in a new tab, instead of every request on the page failing on its own.
+// The server renews the login while the app is used (main.py), so this is rare.
+// ---------------------------------------------------------------------------
+export function watchSession() {
+    const nativeFetch = window.fetch.bind(window);
+    let bar = null;
+    window.fetch = async (...args) => {
+        const response = await nativeFetch(...args);
+        if (response.status === 401) {
+            response
+                .clone()
+                .json()
+                .then((data) => {
+                    if (data && data.detail === 'Not authenticated') showSessionEnded();
+                })
+                .catch(() => {});
+        } else if (bar && response.ok) {
+            bar.remove(); // logged in again (in another tab): requests work again
+            bar = null;
+        }
+        return response;
+    };
+
+    function showSessionEnded() {
+        if (bar) return;
+        bar = document.createElement('div');
+        bar.setAttribute('role', 'alert');
+        bar.className =
+            'fixed top-0 inset-x-0 z-[95] bg-amber-950 border-b border-amber-800 text-amber-100 text-sm px-4 py-2 flex items-center justify-center gap-3';
+        bar.innerHTML = `<i class="fas fa-lock" aria-hidden="true"></i><span>Your login ran out: nothing on this page is saved until you log in again.</span><a href="/" target="_blank" rel="noopener" class="underline font-medium">Log in in a new tab</a>`;
+        document.body.appendChild(bar);
+    }
 }

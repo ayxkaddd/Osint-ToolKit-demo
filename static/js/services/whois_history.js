@@ -101,8 +101,11 @@ function contactCard(c) {
                 </div>
             </div>
             <div class="flex flex-wrap gap-1.5 mb-2">
-                ${c.email ? pivotChip('email', c.email) : ''}
-                ${c.telephone ? pivotChip('phone', c.telephone) : ''}
+                ${
+                    c.privacy
+                        ? `<span class="text-xs text-gray-500 break-all">${escapeHtml([c.email, c.telephone].filter(Boolean).join(' · '))}</span>`
+                        : `${c.email ? pivotChip('email', c.email) : ''}${c.telephone ? pivotChip('phone', c.telephone) : ''}`
+                }
             </div>
             ${location ? `<div class="text-xs text-gray-400 break-words"><i class="fas fa-map-marker-alt mr-1 text-gray-500"></i>${escapeHtml(location)}</div>` : ''}
             <div class="text-xs text-gray-500 mt-1">Listed ${escapeHtml(c.first_seen || '?')}${c.last_seen && c.last_seen !== c.first_seen ? ` → ${escapeHtml(c.last_seen)}` : ''}</div>
@@ -215,4 +218,13 @@ window.loadResultIntoView = (data) => displayResults(data);
 whoisEls.form.addEventListener('submit', (e) => {
     e.preventDefault();
     checkHistory();
+});
+
+// Already looked up in this investigation (WhoisXML credits)
+watchEarlierLookups({
+    input: document.getElementById('domainInput'),
+    note: document.getElementById('earlierLookup'),
+    type: () => 'domain',
+    counts: (lookup) => lookup.service === 'whois' && lookup.method === 'lookup_whois_history',
+    page: '/Osint-ToolKit-demo/whois',
 });

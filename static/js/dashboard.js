@@ -1,17 +1,5 @@
 let modules = [];
 
-// Neutral icon when a favicon can't load (offline, blocked); onerror cleared so it can't loop
-const FALLBACK_FAVICON =
-    'data:image/svg+xml,' +
-    encodeURIComponent(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="2">' +
-            '<path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/><path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M9.5 15a3.5 3.5 0 0 0 5 0"/></svg>'
-    );
-function faviconFallback(img) {
-    img.onerror = null;
-    img.src = FALLBACK_FAVICON;
-}
-
 // The cards are drawn from the last answer right away, then corrected if the server's differs.
 // It only holds names, icons and setting labels, never setting values.
 const RESOURCES_CACHE_KEY = 'dashboard_resources';
@@ -70,32 +58,17 @@ function resourceMatches(resource) {
     return [resource.name, resource.description, resource.url, ...types].join(' ').toLowerCase().includes(q);
 }
 
-function resourceCard(resource) {
+// One line each; what the site is for and the identifiers it takes are in the tooltip
+function resourceRow(resource) {
     const cost = RESOURCE_COST[resource.cost];
-    const opens = Object.keys(resource.search || {});
+    const types = (resource.types || []).map((t) => window.ENTITY_LABELS[t] || t).join(', ');
     return `
         <a href="${escapeAttr(safeUrl(resource.url))}" target="_blank" rel="noopener noreferrer"
-           class="bg-gray-900 border border-gray-800 hover:border-gray-600 rounded-lg p-4 flex items-start gap-4 group transition-colors">
-            <img src="${escapeAttr(resourceIcon(resource))}" alt="" loading="lazy" class="w-8 h-8 rounded shrink-0" data-img-error="faviconFallback">
-            <div class="min-w-0 flex-grow">
-                <div class="flex items-center gap-2">
-                    <h3 class="font-semibold text-white truncate">${escapeHtml(resource.name)}</h3>
-                    ${cost ? `<span class="text-[10px] px-1.5 py-0.5 rounded ${cost[1]}">${cost[0]}</span>` : ''}
-                    <i class="fas fa-arrow-up-right-from-square w-4 text-gray-500 group-hover:text-white ml-auto shrink-0 text-[14px] text-center" aria-hidden="true"></i>
-                </div>
-                <p class="text-sm text-gray-400 mt-1">${escapeHtml(resource.description)}</p>
-                ${
-                    (resource.types || []).length
-                        ? `<div class="flex flex-wrap gap-1 mt-2">${resource.types
-                              .map(
-                                  (t) =>
-                                      `<span class="text-[10px] px-1.5 py-0.5 rounded border ${opens.includes(t) ? 'border-purple-700/60 text-purple-300' : 'border-gray-700 text-gray-400'}"
-                                  title="${opens.includes(t) ? 'Offered in the menu of this kind of identifier' : ''}">${escapeHtml(window.ENTITY_LABELS[t] || t)}</span>`
-                              )
-                              .join('')}</div>`
-                        : ''
-                }
-            </div>
+           title="${escapeAttr([resource.description, types && `Takes: ${types}`].filter(Boolean).join('\n'))}"
+           class="bg-gray-900 border border-gray-800 hover:border-gray-600 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors">
+            <img src="${escapeAttr(resourceIcon(resource))}" alt="" loading="lazy" class="w-5 h-5 rounded shrink-0" data-img-error="siteIconFailed">
+            <span class="text-sm text-white truncate">${escapeHtml(resource.name)}</span>
+            ${cost ? `<span class="ml-auto shrink-0 text-[10px] px-1.5 py-0.5 rounded ${cost[1]}">${cost[0]}</span>` : ''}
         </a>`;
 }
 
@@ -121,7 +94,7 @@ function renderExternalResources() {
         return `
             <section>
                 <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">${escapeHtml(label)}</h3>
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">${items.map(resourceCard).join('')}</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">${items.map(resourceRow).join('')}</div>
             </section>`;
     }).join('');
     document.getElementById('resourcesList').innerHTML =
@@ -139,36 +112,113 @@ document.getElementById('resourcesSearch')?.addEventListener('input', (event) =>
     renderExternalResources();
 });
 
+// The module dialog that was here kept its own copy of each setting in the browser
+// ("<module>_<KEY>", keys partly hidden); settings live on /settings. Remove the copies.
+function forgetOldSettingCopies(list) {
+    try {
+        list.forEach((m) =>
+            Object.keys(m.settings || {}).forEach((key) => localStorage.removeItem(`${m.name}_${key}`))
+        );
+    } catch (e) {
+        // storage unavailable: nothing to remove
+    }
+}
+
+// Modules pinned to the top of the list (right-click on a card), in the order they were pinned
+const PINNED_KEY = 'pinned_modules';
+
+function pinnedModules() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(PINNED_KEY) || '[]');
+        return Array.isArray(saved) ? saved : [];
+    } catch {
+        return [];
+    }
+}
+
+function setPinned(endpoint, pinned) {
+    const rest = pinnedModules().filter((e) => e !== endpoint);
+    try {
+        localStorage.setItem(PINNED_KEY, JSON.stringify(pinned ? [...rest, endpoint] : rest));
+    } catch {
+        showTemporaryNotification('The browser would not save the pin', 'error');
+        return;
+    }
+    renderModules();
+    annotateReadiness();
+}
+
+function pinnedFirst(list) {
+    const pinned = pinnedModules();
+    const place = (m) => (pinned.includes(m.endpoint) ? pinned.indexOf(m.endpoint) : pinned.length);
+    return [...list].sort((a, b) => place(a) - place(b));
+}
+
+document.getElementById('modulesList')?.addEventListener('contextmenu', (event) => {
+    const card = event.target.closest('[data-module]');
+    const module = card && modules.find((m) => m.endpoint === card.dataset.module);
+    if (!module) return;
+    event.preventDefault();
+    const pinned = pinnedModules().includes(module.endpoint);
+    openContextMenu(
+        event,
+        [
+            {
+                label: pinned ? 'Unpin' : 'Pin to top',
+                icon: 'fa-thumbtack',
+                onClick: () => setPinned(module.endpoint, !pinned),
+            },
+            { label: 'Open in a new tab', icon: 'fa-external-link-alt', href: module.endpoint, newTab: true },
+            ...(module.settings ? [{ label: 'Settings', icon: 'fa-cog', href: moduleSettings(module) }] : []),
+        ],
+        module.name,
+        card
+    );
+});
+
+const moduleSettings = (module) => `/Osint-ToolKit-demo/settings#${encodeURIComponent(Object.keys(module.settings)[0].toUpperCase())}`;
+
 function renderResources(resources) {
     modules = resources.modules;
-    const { ext_res } = resources;
+    forgetOldSettingCopies(modules);
+    renderModules();
+    externalResources = resources.ext_res || [];
+    renderExternalResources();
 
-    const modulesList = document.getElementById('modulesList');
-    modulesList.innerHTML =
-        modules
+    document.getElementById('loadingState').style.display = 'none';
+    document.getElementById('contentContainer').style.display = 'block';
+}
+
+function renderModules() {
+    const pinned = pinnedModules();
+    document.getElementById('modulesList').innerHTML =
+        pinnedFirst(modules)
             .map(
                 (module) => `
-                <div class="bg-gray-900 border border-gray-800 hover:border-purple-700/60 rounded-lg overflow-hidden flex flex-col transition-colors">
+                <div data-module="${escapeAttr(module.endpoint)}" ${pinned.includes(module.endpoint) ? 'data-pinned' : ''}
+                    class="bg-gray-900 border border-gray-800 hover:border-purple-700/60 rounded-lg overflow-hidden flex flex-col transition-colors">
                     <div class="relative flex flex-col flex-1">
                         ${
                             module.settings
                                 ? `
-                            <button
-                                data-click="openSettings" data-args="${clickArgs(module.name)}"
-                                type="button"
+                            <a href="${escapeAttr(moduleSettings(module))}"
                                 title="${escapeAttr(module.name)} settings"
                                 aria-label="${escapeAttr(module.name)} settings"
                                 class="absolute top-4 right-4 p-1.5 text-gray-500 hover:text-white transition-colors z-10">
                                 <i class="fas fa-cog"></i>
-                            </button>
+                            </a>
                         `
                                 : ''
                         }
-                        <a href="${escapeAttr(module.endpoint)}" class="block p-5 flex-1">
+                        <a href="${escapeAttr(module.endpoint)}" class="block p-5 flex-1" title="${escapeAttr(module.description)}">
                             <h3 class="flex items-center gap-3 text-lg font-semibold text-white pr-8">
-                                <i class="${module.icon_type} fa-${module.icon} text-${module.icon_color}-400 text-xl w-6 text-center shrink-0"></i>${escapeHtml(module.name)}
+                                <i class="${module.icon_type} fa-${module.icon} text-${module.icon_color}-400 text-xl w-6 text-center shrink-0"></i><span class="truncate">${escapeHtml(module.name)}</span>${
+                                    pinned.includes(module.endpoint)
+                                        ? '<i class="fas fa-thumbtack text-[10px] text-gray-600 -ml-1 shrink-0" title="Pinned"></i>'
+                                        : ''
+                                }
                             </h3>
-                            <p class="text-gray-400 mt-2">${escapeHtml(module.description)}</p>
+                            <p class="text-gray-400 mt-2 truncate">${escapeHtml(module.short || module.description)}</p>
                         </a>
                     </div>
                 </div>
@@ -178,14 +228,8 @@ function renderResources(resources) {
         `
                 <a href="/Osint-ToolKit-demo/plugins/builder" class="border border-dashed border-gray-800 hover:border-purple-700/60 rounded-lg p-5 transition-colors">
                     <h3 class="flex items-center gap-3 text-lg font-semibold text-white"><i class="fas fa-plus text-purple-400 text-xl w-6 text-center"></i>Build a plugin</h3>
-                    <p class="text-gray-400 mt-2">Search another site or service from here. No code needed.</p>
+                    <p class="text-gray-400 mt-2 truncate">Add a site without code</p>
                 </a>`;
-
-    externalResources = ext_res || [];
-    renderExternalResources();
-
-    document.getElementById('loadingState').style.display = 'none';
-    document.getElementById('contentContainer').style.display = 'block';
 }
 
 async function loadResources() {
@@ -248,7 +292,10 @@ async function loadActiveInvestigation() {
                         }
                         <div class="min-w-0">
                             <div class="text-xs text-gray-500">Lookups are saved into</div>
-                            <div class="font-semibold text-white truncate">${escapeHtml(inv.name || 'Untitled case')}</div>
+                            <div class="flex items-baseline gap-3 min-w-0">
+                                <span class="font-semibold text-white truncate">${escapeHtml(inv.name || 'Untitled case')}</span>
+                                <span id="caseNews" class="text-xs text-gray-500 truncate"></span>
+                            </div>
                         </div>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
@@ -257,6 +304,7 @@ async function loadActiveInvestigation() {
                     </div>
                 </div>
             `;
+            showCaseNews(inv.investigation_id);
         } else {
             banner.innerHTML = `
                 <div class="card !py-3 !px-4 flex items-center justify-between gap-4 flex-wrap">
@@ -273,131 +321,32 @@ async function loadActiveInvestigation() {
     }
 }
 
-let currentModule = null;
-
-function redactSensitiveValue(value) {
-    if (!value) return '';
-    if (value.length <= 4) return value;
-    return value.substring(0, 3) + '*'.repeat(value.length - 4) + value.slice(-1);
-}
-
-function openSettings(moduleName) {
-    const module = modules.find((m) => m.name === moduleName);
-    if (!module || !module.settings) {
-        return;
-    }
-
-    currentModule = module;
-    const content = document.getElementById('settingsContent');
-    content.innerHTML = Object.entries(module.settings)
-        .map(([key, config]) => {
-            const savedValue = localStorage.getItem(`${moduleName}_${key}`);
-            let displayValue = '';
-
-            if (config.type === 'password' || key.toLowerCase().includes('api_key')) {
-                displayValue = savedValue ? '•'.repeat(8) : '';
-            } else {
-                displayValue = savedValue || '';
-            }
-
-            return `
-                <div>
-                    <label class="block text-sm font-medium text-gray-400 mb-2">${escapeHtml(config.label)}</label>
-                    <input type="${escapeAttr(config.type)}"
-                           name="${escapeAttr(key)}"
-                           autocomplete="${config.type === 'password' ? 'new-password' : 'off'}"
-                           data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other"
-                           data-module="${escapeAttr(moduleName)}"
-                           class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
-                           value="${escapeAttr(displayValue)}"
-                           placeholder="${escapeAttr(config.label)}">
-                </div>
-            `;
-        })
-        .join('');
-
-    document.getElementById('settingsTitle').textContent = `${moduleName} settings`;
-    const modal = document.getElementById('settingsModal');
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-}
-
-function closeSettings() {
-    const modal = document.getElementById('settingsModal');
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-}
-
-async function saveSettings() {
-    if (!currentModule || !currentModule.settings) return;
-
-    const settings = {};
-    let hasChanges = false;
-
-    Object.entries(currentModule.settings).forEach(([key, config]) => {
-        const input = document.querySelector(
-            `input[name="${CSS.escape(key)}"][data-module="${CSS.escape(currentModule.name)}"]`
+// "Last: Email accounts, 2 hours ago · 3 leads to look up", beside the case's name. The leads
+// come with the graph's summary, which takes longer on a large case: added when they are there.
+async function showCaseNews(id) {
+    const line = document.getElementById('caseNews');
+    const parts = [];
+    const add = (href, text) => {
+        parts.push(`<a href="${escapeAttr(href)}" class="hover:text-white transition-colors">${escapeHtml(text)}</a>`);
+        line.innerHTML = parts.join(' · ');
+    };
+    const ask = async (path) => {
+        const response = await fetch(`/Osint-ToolKit-demo/api/investigations/${encodeURIComponent(id)}/${path}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+    };
+    try {
+        const { last } = await ask('last');
+        if (!last) return;
+        add(
+            `/Osint-ToolKit-demo/api/investigations/${encodeURIComponent(id)}/view#result-${encodeURIComponent(last.result_id)}`,
+            `Last: ${last.module}, ${timeAgo(last.timestamp)}`
         );
-        const value = input.value;
-
-        if (config.type === 'password' && value === '•'.repeat(8)) {
-            return;
-        }
-
-        hasChanges = true;
-
-        if (config.type === 'password' || key.toLowerCase().includes('api_key')) {
-            localStorage.setItem(`${currentModule.name}_${key}`, redactSensitiveValue(value));
-        } else {
-            localStorage.setItem(`${currentModule.name}_${key}`, value);
-        }
-
-        settings[key.toUpperCase()] = value;
-    });
-
-    if (hasChanges) {
-        try {
-            const response = await fetch('/Osint-ToolKit-demo/api/settings/update', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(settings),
-            });
-
-            if (!response.ok) {
-                throw new Error('Failed to update settings');
-            }
-
-            const notification = document.createElement('div');
-            notification.className =
-                'fixed bottom-4 right-4 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg transform transition duration-300 translate-y-full opacity-0';
-            notification.innerHTML = `
-                    <div class="flex items-center space-x-2">
-                        <i class="fas fa-check-circle"></i>
-                        <span>Settings saved successfully!</span>
-                    </div>
-                `;
-            document.body.appendChild(notification);
-
-            setTimeout(() => {
-                notification.classList.remove('translate-y-full', 'opacity-0');
-            }, 100);
-
-            setTimeout(() => {
-                notification.classList.add('translate-y-full', 'opacity-0');
-                setTimeout(() => {
-                    notification.remove();
-                }, 300);
-            }, 3000);
-
-            closeSettings();
-        } catch (error) {
-            console.error('Error saving settings:', error);
-            showTemporaryNotification('Failed to save settings. Please try again.', 'error');
-        }
-    } else {
-        closeSettings();
+        const open = (await ask('graph/summary')).leads?.open || 0;
+        if (open)
+            add(`/Osint-ToolKit-demo/investigations/${encodeURIComponent(id)}/graph`, `${open} lead${open === 1 ? '' : 's'} to look up`);
+    } catch (error) {
+        console.error('Could not read the news of the case:', error); // the box is complete without it
     }
 }
 
@@ -442,10 +391,10 @@ async function annotateReadiness() {
 }
 
 // Modules that work now come first; the ones that still need a key, a tool or a login
-// follow under their own heading, so a new install doesn't open on a wall of "set up".
+// follow under their own heading (pinned ones stay where they were put), so a new install doesn't open on a wall of "set up".
 function sortModulesByReadiness() {
     const list = document.getElementById('modulesList');
-    const blocked = [...list.querySelectorAll(':scope > [data-needs-setup]')];
+    const blocked = [...list.querySelectorAll(':scope > [data-needs-setup]:not([data-pinned])')];
     list.querySelector('[data-setup-heading]')?.remove();
     if (!blocked.length || blocked.length === list.querySelectorAll(':scope > div[class*="bg-"]').length) return;
     const heading = document.createElement('h3');
@@ -454,5 +403,3 @@ function sortModulesByReadiness() {
     heading.innerHTML = `<i class="fas fa-wrench text-xs" aria-hidden="true"></i>Needs setup <span class="font-normal text-gray-500">${blocked.length}</span>`;
     list.append(heading, ...blocked);
 }
-
-registerActions({ faviconFallback, openSettings, closeSettings, saveSettings });

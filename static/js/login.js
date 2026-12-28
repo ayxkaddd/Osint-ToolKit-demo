@@ -23,7 +23,10 @@ loginForm.addEventListener('submit', async (e) => {
         });
         const data = await response.json().catch(() => ({}));
         if (response.ok && data.success) {
-            window.location.href = '/Osint-ToolKit-demo/dashboard';
+            // back to the page that sent here (/?next=/investigations/...), never another site
+            const next = new URLSearchParams(window.location.search).get('next') || '';
+            // (no spaces or control characters: browsers drop tabs, so "/<tab>/x" would be "//x")
+            window.location.href = /^\/(?!\/)[^\x00-\x20\\]*$/.test(next) ? next : '/Osint-ToolKit-demo/dashboard';
             return;
         }
         showError(
